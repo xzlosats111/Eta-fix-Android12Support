@@ -7,6 +7,7 @@ import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.Surface
+import androidx.core.os.BundleCompat
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionProtocol
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -328,7 +329,7 @@ internal object VirtualDisplayCommandMain {
                 extras,
             ) as? Bundle ?: return null
             reply.classLoader = Surface::class.java.classLoader
-            reply.getParcelable(AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
+            BundleCompat.getParcelable(reply, AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
         } finally {
             runCatching {
                 iActivityManager.getMethod(
