@@ -44,7 +44,17 @@ internal class AgentExecutionService : Service() {
         if (foregroundActive || startRejected) return
         leases.attachOwner(owner)
         try {
-            startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            val foregroundNotification = notification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    foregroundNotification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                // SPECIAL_USE foreground-service types were introduced in Android 14.
+                startForeground(NOTIFICATION_ID, foregroundNotification)
+            }
             foregroundActive = true
         } catch (failure: RuntimeException) {
             startRejected = true

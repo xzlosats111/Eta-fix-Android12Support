@@ -40,7 +40,8 @@ android {
 
     defaultConfig {
         applicationId = "io.github.mangi.eta"
-        minSdk = 34
+        // 保持较新的 targetSdk 以适配系统行为，同时兼容 Android 12（API 31）及以上。
+        minSdk = 31
         targetSdk = 37
         // versionCode 规则：yyyyMMdd + 两位当日序号（01 起），发版时随 versionName 一起手动递增。
         versionCode = 2026112501
