@@ -54,7 +54,7 @@ internal class AgentModelRetry(
                     )
                 }
                 retries += 1
-                val delayMs = BASE_DELAY_MS shl (retries - 1)
+                val delayMs = BASE_DELAY_MS shl (retries.coerceAtMost(EXPONENTIAL_RETRIES) - 1)
                 onEvent(AgentEvent.ModelRetryScheduled(round, retries, MAX_RETRIES, delayMs.toInt(), classified.code))
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
@@ -66,7 +66,8 @@ internal class AgentModelRetry(
     }
 
     companion object {
-        private const val MAX_RETRIES = 3
+        private const val MAX_RETRIES = 100
         private const val BASE_DELAY_MS = 2_000L
+        private const val EXPONENTIAL_RETRIES = 3
     }
 }

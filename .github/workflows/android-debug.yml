@@ -37,6 +37,8 @@ jobs:
             "-Peta.buildMetadata=${BUILD_SHA::7}" \
             :app:testDebugUnitTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
+            --tests io.github.mangi.eta.agent.model.provider.AgentModelRetryTest \
+            --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest \
             :app:assembleDebug >"$log_file" 2>&1
           status=$?
           cat "$log_file"

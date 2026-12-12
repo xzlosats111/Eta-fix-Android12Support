@@ -18,16 +18,18 @@ import javax.net.ssl.SSLHandshakeException
 
 class AgentModelRetryTest {
     @Test
-    fun retriesAreBoundedAndBackoffIsPerModelRound() {
+    fun retriesAreBoundedAndBackoffCapsAtEightSeconds() {
         val delays = mutableListOf<Long>()
         val retry = AgentModelRetry { _, delay -> delays += delay }
         var calls = 0
         val failure = assertThrows(AgentModelFailure::class.java) {
             complete(retry, provider { _, _ -> calls++; throw SocketTimeoutException("timeout") })
         }
-        assertEquals(4, calls)
-        assertEquals(listOf(2_000L, 4_000L, 8_000L), delays)
-        assertTrue(failure.message.orEmpty().contains("已重试 3 次"))
+        assertEquals(101, calls)
+        assertEquals(100, delays.size)
+        assertEquals(listOf(2_000L, 4_000L, 8_000L), delays.take(3))
+        assertTrue(delays.drop(2).all { it == 8_000L })
+        assertTrue(failure.message.orEmpty().contains("已重试 100 次"))
         delays.clear()
         calls = 0
         val result = complete(retry, provider { _, _ ->
