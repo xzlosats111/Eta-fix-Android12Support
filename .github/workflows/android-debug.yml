@@ -46,6 +46,28 @@ jobs:
           status=$?
           cat "$log_file"
           if [[ $status -ne 0 ]]; then
+            echo "::error title=Gradle exit status::$status"
+            python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  label = f"{case.get('classname', '')}.{case.get('name', '')}"
+                  summary = f"{label}: {failure.get('message', '')}"
+                  summary = summary.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace("::", "%3A%3A")
+                  print(f"::error title=Failed unit test::{summary}")
+                  if failure.text:
+                      print(failure.text[-8000:])
+          PY
             # Keep the actionable Gradle tail available through GitHub check annotations too.
             while IFS= read -r line; do
               line="${line//%/%25}"
