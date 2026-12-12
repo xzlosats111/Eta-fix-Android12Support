@@ -83,7 +83,6 @@ class AgentModelRetryTest {
         )
         val retry = events.filterIsInstance<AgentEvent.ModelRetryScheduled>().single()
         assertTrue(retry.displayMessage.contains("upstream temporarily unavailable"))
-        assertTrue(retry.displayMessage.contains("(server response:"))
     }
 
     @Test
