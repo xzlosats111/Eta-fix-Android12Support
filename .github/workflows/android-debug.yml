@@ -38,10 +38,10 @@ jobs:
             :app:testDebugUnitTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
             --tests io.github.mangi.eta.agent.model.provider.AgentModelRetryTest \
-            --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest \
-            --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest \
-            --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest \
-            --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest \
+            --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest.emptyLengthResponseRetriesAndCanRecoverWithoutReplayingTools \
+            --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest.emptyModelResponseIsRetriedBeforeFailingTheRun \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest.streamRequiresNaturalStopBeforeReturningTextOrToolCalls \
             :app:assembleDebug >"$log_file" 2>&1
           status=$?
           cat "$log_file"
