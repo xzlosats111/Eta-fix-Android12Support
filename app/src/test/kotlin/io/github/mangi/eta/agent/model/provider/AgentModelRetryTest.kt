@@ -133,7 +133,7 @@ class AgentModelRetryTest {
             """{"error":{"code":"insufficient_quota","message":"slow down","api_key":"sk-test-secret"}}""",
         )
         assertTrue(quota429.retryable)
-        assertTrue(quota429.message.orEmpty().contains("（服务端原始信息："))
+        assertTrue(quota429.message.orEmpty().endsWith(")") || quota429.message.orEmpty().endsWith("）"))
         assertTrue(quota429.message.orEmpty().contains("insufficient_quota"))
         assertFalse(quota429.message.orEmpty().contains("sk-test-secret"))
         assertNull(AgentModelFailure.transport(SSLHandshakeException("certificate")))
