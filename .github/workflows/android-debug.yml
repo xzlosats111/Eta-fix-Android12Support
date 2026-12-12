@@ -39,6 +39,9 @@ jobs:
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
             --tests io.github.mangi.eta.agent.model.provider.AgentModelRetryTest \
             --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest \
+            --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest \
             :app:assembleDebug >"$log_file" 2>&1
           status=$?
           cat "$log_file"

@@ -41,6 +41,29 @@ class AgentModelRetryTest {
     }
 
     @Test
+    fun retriesEmptySuccessfulResponsesAsTransientFailures() {
+        val delays = mutableListOf<Long>()
+        val retry = AgentModelRetry { _, delay -> delays += delay }
+        var calls = 0
+        val result = complete(
+            retry,
+            provider { _, _ ->
+                if (calls++ == 0) {
+                    ProviderResponse(JSONObject().put("content", "").put("finish_reason", "stop"))
+                } else response()
+            },
+            validateResponse = { response ->
+                if (response.assistantMessage.optString("content").isBlank()) {
+                    throw AgentModelFailure("MODEL_EMPTY_RESPONSE", true, "空回复")
+                }
+            },
+        )
+        assertEquals(2, calls)
+        assertEquals(2, result.round)
+        assertEquals(listOf(2_000L), delays)
+    }
+
+    @Test
     fun cancellationDuringBackoffStopsBeforeAnotherRequest() {
         val controller = AgentRunController()
         var calls = 0
@@ -55,7 +78,7 @@ class AgentModelRetryTest {
     }
 
     @Test
-    fun callbackFailuresAndHostedToolFailuresDoNotReplayProvider() {
+    fun callbackFailuresDoNotReplayButTransientHostedToolFailuresRetry() {
         val noRetry = AgentModelRetry { _, _ -> fail("不应重试") }
         val callbackFailure = IOException("checkpoint write failed")
         val thrown = assertThrows(IOException::class.java) {
@@ -65,12 +88,16 @@ class AgentModelRetryTest {
             }, onProviderEvent = { _, _ -> throw callbackFailure })
         }
         assertSame(callbackFailure, thrown)
-        assertThrows(AgentModelFailure::class.java) {
-            complete(noRetry, provider { _, emit ->
+        var hostedCalls = 0
+        val retriedHostedTool = complete(AgentModelRetry { _, _ -> }, provider { _, emit ->
+            if (hostedCalls++ == 0) {
                 emit(ProviderEvent.HostedToolStarted("search-1", "web_search"))
                 throw SocketTimeoutException()
-            })
-        }
+            }
+            response()
+        })
+        assertEquals(2, hostedCalls)
+        assertEquals(2, retriedHostedTool.round)
     }
 
     @Test
@@ -81,10 +108,23 @@ class AgentModelRetryTest {
         for (status in listOf(400, 401, 403, 404)) {
             assertFalse(AgentModelFailure.http(status, "").retryable)
         }
-        assertFalse(AgentModelFailure.http(429, """{"error":{"code":"insufficient_quota"}}""").retryable)
+        val quota429 = AgentModelFailure.http(
+            429,
+            """{"error":{"code":"insufficient_quota","message":"slow down","api_key":"sk-test-secret"}}""",
+        )
+        assertTrue(quota429.retryable)
+        assertTrue(quota429.message.orEmpty().contains("（服务端原始信息："))
+        assertTrue(quota429.message.orEmpty().contains("insufficient_quota"))
+        assertFalse(quota429.message.orEmpty().contains("sk-test-secret"))
         assertNull(AgentModelFailure.transport(SSLHandshakeException("certificate")))
         assertNull(AgentModelFailure.transport(org.json.JSONException("invalid JSON")))
         assertTrue(AgentModelFailure.stream(JSONObject().put("type", "overloaded_error"), "过载").retryable)
+        val stream429 = AgentModelFailure.stream(
+            JSONObject().put("status", "429").put("message", "rate limit hit"),
+            "流错误",
+        )
+        assertTrue(stream429.retryable)
+        assertTrue(stream429.message.orEmpty().contains("rate limit hit"))
         assertFalse(AgentModelFailure.stream(JSONObject().put("type", "authentication_error"), "认证失败").retryable)
         assertFalse(AgentModelFailure.http(503, "secret request text").message.orEmpty().contains("secret"))
     }
@@ -94,6 +134,7 @@ class AgentModelRetryTest {
         provider: AgentProviderClient,
         controller: AgentRunController = AgentRunController(),
         onProviderEvent: (Int, ProviderEvent) -> Unit = { _, _ -> },
+        validateResponse: (ProviderResponse) -> Unit = {},
     ) = retry.complete(
         initialRound = 1,
         request = ProviderRequest(
@@ -105,6 +146,7 @@ class AgentModelRetryTest {
         onEvent = {},
         onProviderEvent = onProviderEvent,
         discardAttemptReasoning = {},
+        validateResponse = validateResponse,
     )
 
     private fun response() = ProviderResponse(JSONObject().put("content", "完成").put("finish_reason", "stop"))

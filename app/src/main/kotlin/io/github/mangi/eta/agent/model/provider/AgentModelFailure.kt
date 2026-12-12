@@ -27,18 +27,34 @@ internal class AgentModelFailure(
         )
 
         private val invalidApiKeyReasons = setOf("API_KEY_INVALID", "API_KEY_EXPIRED")
+        private const val MAX_SERVER_DETAIL_CHARS = 1_200
 
         fun http(status: Int, body: String, includeParameterDetails: Boolean = false): AgentModelFailure {
-            val error = try {
-                JSONObject(body).optJSONObject("error")
+            val payload = try {
+                JSONObject(body)
             } catch (_: org.json.JSONException) {
                 null
             }
-            authenticationFailure(error)?.let { return it }
+            val error = payload?.optJSONObject("error")
+            // 400/401 bodies may echo request values or credentials; keep their existing safe diagnostics.
+            val rawServerError = if (status == 400 || status == 401) "" else {
+                error?.toString() ?: payload?.takeIf {
+                    it.has("message") || it.has("code") || it.has("status")
+                }?.toString().orEmpty()
+            }
+            authenticationFailure(error)?.let { failure ->
+                return AgentModelFailure(
+                    failure.code, failure.retryable,
+                    withServerDetails(failure.message.orEmpty(), rawServerError), failure,
+                )
+            }
             if (isContextOverflow(error)) return AgentModelFailure(
                 "CONTEXT_OVERFLOW",
                 false,
-                AppStrings.get(R.string.model_err_context_overflow, "模型上下文超过容量限制。"),
+                withServerDetails(
+                    AppStrings.get(R.string.model_err_context_overflow, "模型上下文超过容量限制。"),
+                    rawServerError,
+                ),
             )
             val permanent = isPermanent(error, body)
             if (status == 400 && includeParameterDetails && !permanent) {
@@ -46,18 +62,21 @@ internal class AgentModelFailure(
                     return AgentModelFailure(
                         "HTTP_400",
                         false,
-                        AppStrings.get(
-                            R.string.model_err_http_400_details,
-                            "模型请求参数无效（HTTP 400；%1\$s），请检查模型配置。",
-                            details,
+                        withServerDetails(
+                            AppStrings.get(
+                                R.string.model_err_http_400_details,
+                                "模型请求参数无效（HTTP 400；%1\$s），请检查模型配置。",
+                                details,
+                            ),
+                            rawServerError,
                         ),
                     )
                 }
             }
             return AgentModelFailure(
                 code = "HTTP_$status",
-                retryable = status in transientStatus && !permanent,
-                message = if (permanent) {
+                retryable = status == 429 || status in transientStatus && !permanent,
+                message = withServerDetails(if (permanent) {
                     AppStrings.get(
                         R.string.model_err_http_quota,
                         "模型接口额度或计费受限（HTTP %1\$d），请检查服务商账户。",
@@ -70,16 +89,24 @@ internal class AgentModelFailure(
                     404 -> AppStrings.get(R.string.model_err_http_404, "模型接口或模型不存在（HTTP 404），请检查接口地址与模型名称。")
                     429 -> AppStrings.get(R.string.model_err_http_429, "模型接口暂时限流（HTTP 429）。")
                     else -> AppStrings.get(R.string.model_err_http_other, "模型接口返回 HTTP %1\$d", status)
-                },
+                }, rawServerError),
             )
         }
 
         fun stream(error: JSONObject, message: String): AgentModelFailure {
-            authenticationFailure(error)?.let { return it }
+            authenticationFailure(error)?.let { failure ->
+                return AgentModelFailure(
+                    failure.code, failure.retryable,
+                    withServerDetails(failure.message.orEmpty(), error.toString()), failure,
+                )
+            }
             if (isContextOverflow(error)) return AgentModelFailure(
                 "CONTEXT_OVERFLOW",
                 false,
-                AppStrings.get(R.string.model_err_context_overflow, "模型上下文超过容量限制。"),
+                withServerDetails(
+                    AppStrings.get(R.string.model_err_context_overflow, "模型上下文超过容量限制。"),
+                    error.toString(),
+                ),
             )
             val codes = listOf(
                 error.optString("code"),
@@ -89,9 +116,29 @@ internal class AgentModelFailure(
             )
             return AgentModelFailure(
                 code = "PROVIDER_STREAM_ERROR",
-                retryable = !isPermanent(error, error.optString("message")) &&
+                retryable = codes.any { it.toIntOrNull() == 429 } ||
+                    !isPermanent(error, error.optString("message")) &&
                     codes.any { it in transientCodes || it.toIntOrNull() in transientStatus },
-                message = message,
+                message = withServerDetails(message, error.toString()),
+            )
+        }
+
+
+        fun withServerDetails(message: String, raw: String): String {
+            val oneLine = raw.trim().replace(Regex("\\s+"), " ")
+            if (oneLine.isBlank()) return message
+            val redacted = oneLine
+                .replace(
+                    Regex("(?i)(\"?(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret)\"?\\s*[:=]\\s*\"?)[^\"\\s,}]+"),
+                    "\$1[REDACTED]",
+                )
+                .replace(Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/-]+=*"), "Bearer [REDACTED]")
+            val detail = redacted.take(MAX_SERVER_DETAIL_CHARS)
+            val suffix = if (redacted.length > MAX_SERVER_DETAIL_CHARS) "…" else ""
+            return message + AppStrings.get(
+                R.string.model_err_server_details,
+                " (server response: %1\$s)",
+                "$detail$suffix",
             )
         }
 

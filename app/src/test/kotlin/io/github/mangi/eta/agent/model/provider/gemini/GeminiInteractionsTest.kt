@@ -239,13 +239,13 @@ class GeminiInteractionsTest {
         val events = mutableListOf<ProviderEvent>()
         val partial = start(0, """{"type":"model_output","content":[{"type":"text","text":"半段"}]}""") + stop(0)
         val failure = assertFailure("MODEL_OUTPUT_LIMIT", partial + complete("incomplete"), events)
-        assertFalse(failure.retryable)
+        assertTrue(failure.retryable)
         assertEquals("半段", events.filterIsInstance<ProviderEvent.BlockEnd>().single().content)
         assertFalse(events.any { it is ProviderEvent.Completed })
         val call = start(0, """{"type":"function_call","id":"a","name":"lookup","arguments":{}}""")
-        assertFalse(assertFailure("MODEL_OUTPUT_LIMIT", call + stop(0) + complete("incomplete")).retryable)
-        assertFalse(assertFailure("MODEL_OUTPUT_LIMIT", call + complete("incomplete")).retryable)
-        assertFalse(assertFailure("MODEL_OUTPUT_LIMIT", partial + complete("budget_exceeded")).retryable)
+        assertTrue(assertFailure("MODEL_OUTPUT_LIMIT", call + stop(0) + complete("incomplete")).retryable)
+        assertTrue(assertFailure("MODEL_OUTPUT_LIMIT", call + complete("incomplete")).retryable)
+        assertTrue(assertFailure("MODEL_OUTPUT_LIMIT", partial + complete("budget_exceeded")).retryable)
         assertFailure("STREAM_INCOMPLETE", start(0, """{"type":"function_call","id":"a","name":"lookup","arguments":{}}""") +
             stop(0) + complete("completed"))
     }

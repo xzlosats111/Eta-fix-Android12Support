@@ -19,17 +19,16 @@ internal class AgentModelRetry(
         onEvent: (AgentEvent) -> Unit,
         onProviderEvent: (Int, ProviderEvent) -> Unit,
         discardAttemptReasoning: () -> Unit,
+        validateResponse: (ProviderResponse) -> Unit = {},
     ): Result {
         var round = initialRound
         var retries = 0
         while (true) {
             controller.throwIfCancelled()
             onEvent(AgentEvent.RoundStarted(round, request.messages.length()))
-            var hostedToolStarted = false
             var callbackFailed = false
             try {
                 val response = provider.complete(request, controller) { event ->
-                    if (event is ProviderEvent.HostedToolStarted) hostedToolStarted = true
                     try {
                         onProviderEvent(round, event)
                     } catch (failure: Exception) {
@@ -37,14 +36,12 @@ internal class AgentModelRetry(
                         throw failure
                     }
                 }
+                validateResponse(response)
                 return Result(round, response)
             } catch (failure: Exception) {
                 controller.throwIfCancelled()
                 if (callbackFailed || Thread.currentThread().isInterrupted) throw failure
                 val classified = AgentModelFailure.transport(failure) ?: throw failure
-                if (hostedToolStarted) throw AgentModelFailure(
-                    classified.code, false, classified.message.orEmpty(), classified,
-                )
                 if (!classified.retryable) throw classified
                 if (retries == MAX_RETRIES) {
                     throw AgentModelFailure(

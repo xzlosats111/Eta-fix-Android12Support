@@ -931,6 +931,32 @@ class AgentModelClientLoopTest {
     }
 
     @Test
+    fun emptyModelResponseIsRetriedBeforeFailingTheRun() {
+        val events = mutableListOf<AgentEvent>()
+        val provider = ScriptedProvider(
+            assistant(finishReason = "length"),
+            assistant(content = "第二次正常回答", finishReason = "stop"),
+        )
+        val loop = AgentLoop(
+            config = modelConfig(),
+            messages = JSONArray().put(AgentConversationCodec.userTextMessage("开始")),
+            tools = JSONArray(),
+            provider = provider,
+            toolExecutor = AgentModelClient.ToolExecutor { error("空回复重试不应执行工具") },
+            runController = AgentRunController(),
+            traceFormatter = AgentTraceFormatter(),
+            onEvent = events::add,
+            modelRetry = AgentModelRetry { _, _ -> },
+        )
+
+        val result = loop.run()
+
+        assertEquals("第二次正常回答", result.content)
+        assertEquals(listOf(1, 2), events.filterIsInstance<AgentEvent.RoundStarted>().map { it.round })
+        assertEquals("MODEL_OUTPUT_LIMIT", events.filterIsInstance<AgentEvent.ModelRetryScheduled>().single().reasonCode)
+    }
+
+    @Test
     fun retryPreservesToolResultsAndImagesWithoutReplayingToolsOrFailedReasoning() {
         val requests = mutableListOf<String>()
         val sessions = mutableListOf<String>()

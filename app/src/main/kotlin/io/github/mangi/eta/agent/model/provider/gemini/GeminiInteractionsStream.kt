@@ -240,13 +240,19 @@ internal class GeminiInteractionsStream(
         // 累计用量可能先于正文到达；终态统一发布，确保展示层已有对应的正文块。
         if (!usage.isEmpty) onEvent(ProviderEvent.Usage(usage))
         if (status == "incomplete" || status == "budget_exceeded") {
-            // 明确的预算终态不能作为成功回答，也不能按网络中断重试或执行已生成的工具调用。
+            // 明确的预算终态不能作为成功回答或执行不完整工具调用；是否重试由外层策略决定。
             throw AgentModelFailure(
                 "MODEL_OUTPUT_LIMIT",
-                false,
-                AppStrings.get(
-                    R.string.provider_err_gemini_output_limit,
-                    "Gemini 输出未完整生成，可能已达到输出或执行预算；请调整输出上限或思考档位后重试。",
+                true,
+                AgentModelFailure.withServerDetails(
+                    AppStrings.get(
+                        R.string.provider_err_gemini_output_limit,
+                        "Gemini 输出未完整生成，可能已达到输出或执行预算；请调整输出上限或思考档位后重试。",
+                    ),
+                    JSONObject().put("status", status).apply {
+                        interaction.optJSONArray("errors")?.let { put("errors", it) }
+                        interaction.optJSONObject("usage")?.let { put("usage", it) }
+                    }.toString(),
                 ),
             )
         }

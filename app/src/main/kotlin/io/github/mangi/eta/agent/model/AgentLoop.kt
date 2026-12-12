@@ -243,10 +243,11 @@ internal class AgentLoop(
                         }
                     },
                     discardAttemptReasoning = { accumulatedReasoning.setLength(reasoningLengthBeforeRound) },
-                ).also { response ->
-                    rejectContentFilter(response.response)
-                    if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response.response)
-                }
+                    validateResponse = { response ->
+                        rejectContentFilter(response)
+                        if (purpose == ProviderRequestPurpose.CHAT) validateChatResponse(response)
+                    },
+                )
             } finally {
                 // 同一回合的重试仍需原始观察；整个回合结束后才移除截图。
                 clearPendingToolImages()
@@ -422,22 +423,34 @@ internal class AgentLoop(
             AssistantStopReason.OUTPUT_LIMIT ->
                 AgentModelFailure(
                     "MODEL_OUTPUT_LIMIT",
-                    false,
-                    AppStrings.get(
-                        R.string.loop_err_output_limit,
-                        "模型输出额度已耗尽但未生成正文，请检查输出上限或降低思考强度。",
+                    true,
+                    AgentModelFailure.withServerDetails(
+                        AppStrings.get(
+                            R.string.loop_err_output_limit,
+                            "模型输出额度已耗尽但未生成正文，请检查输出上限或降低思考强度。",
+                        ),
+                        responseDiagnostics(message),
                     ),
                 )
             else -> AgentModelFailure(
                 "MODEL_EMPTY_RESPONSE",
-                false,
-                AppStrings.get(
-                    R.string.loop_err_empty_model_response,
-                    "模型未返回正文或工具调用，请检查服务商状态。",
+                true,
+                AgentModelFailure.withServerDetails(
+                    AppStrings.get(
+                        R.string.loop_err_empty_model_response,
+                        "模型未返回正文或工具调用，请检查服务商状态。",
+                    ),
+                    responseDiagnostics(message),
                 ),
             )
         }
     }
+
+    private fun responseDiagnostics(message: JSONObject): String = JSONObject().apply {
+        message.optString("finish_reason").takeIf(String::isNotBlank)?.let { put("finish_reason", it) }
+        message.optJSONObject("usage")?.let { put("usage", it) }
+        message.optJSONObject("stop_details")?.let { put("stop_details", it) }
+    }.takeIf { it.length() > 0 }?.toString().orEmpty()
 
     private fun appendPendingSteeringMessage(): Boolean {
         val supplement = runController.pollSteeringMessage() ?: return false

@@ -209,10 +209,18 @@ internal class VertexGenerateContentStream(
             reasonFromServer == "MAX_TOKENS" || reasonFromServer == "CONTINUATION" ->
                 throw AgentModelFailure(
                     "MODEL_OUTPUT_LIMIT",
-                    false,
-                    AppStrings.get(
-                        R.string.provider_err_vertex_output_limit,
-                        "Vertex AI 达到单次输出上限，回复未完成。请缩小任务范围或降低思考档位后重试。",
+                    true,
+                    AgentModelFailure.withServerDetails(
+                        AppStrings.get(
+                            R.string.provider_err_vertex_output_limit,
+                            "Vertex AI 达到单次输出上限，回复未完成。请缩小任务范围或降低思考档位后重试。",
+                        ),
+                        JSONObject().put("finishReason", reasonFromServer)
+                            .put("usageMetadata", JSONObject().apply {
+                                usage.inputTokens?.let { put("promptTokenCount", it) }
+                                usage.outputTokens?.let { put("candidatesTokenCount", it) }
+                                usage.reasoningTokens?.let { put("thoughtsTokenCount", it) }
+                            }).toString(),
                     ),
                 )
             reasonFromServer in INVALID_TOOL_FINISH_REASONS -> malformed("GEMINI_INVALID_TOOL_CALL")
