@@ -64,6 +64,26 @@ class AgentModelRetryTest {
     }
 
     @Test
+    fun retriesEveryHttp429IncludingQuotaTaggedResponses() {
+        val delays = mutableListOf<Long>()
+        val retry = AgentModelRetry { _, delay -> delays += delay }
+        var calls = 0
+        val result = complete(retry, provider { _, _ ->
+            if (calls++ == 0) {
+                throw AgentModelFailure.http(
+                    429,
+                    """{"error":{"code":"insufficient_quota","message":"temporary overload"}}""",
+                )
+            }
+            response()
+        })
+
+        assertEquals(2, calls)
+        assertEquals(2, result.round)
+        assertEquals(listOf(2_000L), delays)
+    }
+
+    @Test
     fun cancellationDuringBackoffStopsBeforeAnotherRequest() {
         val controller = AgentRunController()
         var calls = 0

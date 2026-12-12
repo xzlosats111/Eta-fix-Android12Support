@@ -153,19 +153,25 @@ class AgentContextRecoveryTest {
     }
 
     @Test
-    fun emptyLengthResponseIsNotReplayedEvenWhenInputIsNearWindow() {
+    fun emptyLengthResponseRetriesAndCanRecoverWithoutReplayingTools() {
         var requests = 0
-        val failure = assertThrows(AgentModelExecutionException::class.java) {
-            AgentModelClient.complete(config, "继续", AgentModelClient.ToolExecutor { error("不应执行工具") },
-                history = history(), provider = provider { _, emit ->
-                    requests++
+        val result = AgentModelClient.complete(
+            config,
+            "继续",
+            AgentModelClient.ToolExecutor { error("空回复重试不应执行工具") },
+            history = history(),
+            provider = provider { _, emit ->
+                requests++
+                if (requests == 1) {
                     emit(ProviderEvent.Usage(AgentTokenUsage(inputTokens = 850_000)))
                     response("", "length")
-                })
-        }
-        assertEquals("MODEL_OUTPUT_LIMIT", (failure.cause as AgentModelFailure).code)
-        assertEquals(1, requests)
-        assertTrue(failure.transcript.isEmpty())
+                } else {
+                    response("恢复后的正文", "stop")
+                }
+            },
+        )
+        assertEquals("恢复后的正文", result.content)
+        assertEquals(2, requests)
     }
 
     @Test
