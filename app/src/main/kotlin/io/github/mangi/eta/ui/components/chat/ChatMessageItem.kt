@@ -1138,6 +1138,15 @@ internal fun ThinkingRow(
     // 展开态必须在组合期同步推导：若经 LaunchedEffect 晚一帧收起，思考结束的那一帧尾部窗口
     // 已解除而正文仍展开，会以全文高度闪现一帧，再从该高度执行收起动画。
     val expanded = manualExpanded ?: message.isStreaming
+    var copied by rememberSaveable(message.id) { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1_500)
+            copied = false
+        }
+    }
     // 自动模式下高度上限覆盖到收起动画结束，退出过程不会先撑开再收拢。
     val tailWindow = manualExpanded == null
 
@@ -1221,6 +1230,21 @@ internal fun ThinkingRow(
                 },
                 modifier = Modifier.weight(1f, fill = !compact),
             )
+            if (message.content.isNotBlank()) {
+                AnswerActionButton(
+                    icon = if (copied) ChatActionIcons.Check else ChatActionIcons.Copy,
+                    contentDescription = stringResource(
+                        if (copied) R.string.copy_copied else R.string.copy_answer,
+                    ),
+                    onClick = {
+                        @Suppress("DEPRECATION")
+                        clipboardManager.setText(AnnotatedString(message.content))
+                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        copied = true
+                    },
+                    tint = if (copied) MiuixTheme.colorScheme.primary else null,
+                )
+            }
             ExpandChevron(
                 expanded = expanded,
                 contentDescription = stringResource(

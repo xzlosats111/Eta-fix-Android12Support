@@ -52,7 +52,16 @@ internal class AgentModelRetry(
                 }
                 retries += 1
                 val delayMs = BASE_DELAY_MS shl (retries.coerceAtMost(EXPONENTIAL_RETRIES) - 1)
-                onEvent(AgentEvent.ModelRetryScheduled(round, retries, MAX_RETRIES, delayMs.toInt(), classified.code))
+                onEvent(
+                    AgentEvent.ModelRetryScheduled(
+                        round = round,
+                        attempt = retries,
+                        maxAttempts = MAX_RETRIES,
+                        delayMs = delayMs.toInt(),
+                        reasonCode = classified.code,
+                        diagnostic = classified.message.take(MAX_RETRY_DIAGNOSTIC_CHARS),
+                    ),
+                )
                 waitBeforeRetry(controller, delayMs)
                 controller.throwIfCancelled()
                 // 展示保留失败尝试，模型上下文与最终思考摘要只接纳成功尝试。
@@ -64,6 +73,7 @@ internal class AgentModelRetry(
 
     companion object {
         private const val MAX_RETRIES = 100
+        private const val MAX_RETRY_DIAGNOSTIC_CHARS = 360
         private const val BASE_DELAY_MS = 2_000L
         private const val EXPONENTIAL_RETRIES = 3
     }

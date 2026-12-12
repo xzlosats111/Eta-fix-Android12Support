@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.model.provider
 
 import io.github.mangi.eta.agent.runtime.AgentRunCancelledException
 import io.github.mangi.eta.agent.runtime.AgentRunController
+import io.github.mangi.eta.agent.runtime.ipc.AgentEvent
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -61,6 +62,28 @@ class AgentModelRetryTest {
         assertEquals(2, calls)
         assertEquals(2, result.round)
         assertEquals(listOf(2_000L), delays)
+    }
+
+    @Test
+    fun retryNoticeIncludesRedactedProviderDiagnostic() {
+        val events = mutableListOf<AgentEvent>()
+        var calls = 0
+        complete(
+            AgentModelRetry { _, _ -> },
+            provider { _, _ ->
+                if (calls++ == 0) {
+                    throw AgentModelFailure.http(
+                        503,
+                        """{"error":{"message":"upstream temporarily unavailable"}}""",
+                    )
+                }
+                response()
+            },
+            onEvent = { events += it },
+        )
+        val retry = events.filterIsInstance<AgentEvent.ModelRetryScheduled>().single()
+        assertTrue(retry.displayMessage.contains("upstream temporarily unavailable"))
+        assertTrue(retry.displayMessage.contains("(server response:"))
     }
 
     @Test
@@ -155,6 +178,7 @@ class AgentModelRetryTest {
         controller: AgentRunController = AgentRunController(),
         onProviderEvent: (Int, ProviderEvent) -> Unit = { _, _ -> },
         validateResponse: (ProviderResponse) -> Unit = {},
+        onEvent: (AgentEvent) -> Unit = {},
     ) = retry.complete(
         initialRound = 1,
         request = ProviderRequest(
@@ -163,7 +187,7 @@ class AgentModelRetryTest {
         ),
         provider = provider,
         controller = controller,
-        onEvent = {},
+        onEvent = onEvent,
         onProviderEvent = onProviderEvent,
         discardAttemptReasoning = {},
         validateResponse = validateResponse,
