@@ -86,6 +86,18 @@ jobs:
               printf '\n--- Gradle daemon log: %s ---\n' "$daemon_log" >>"$log_file"
               tail -n 120 "$daemon_log" >>"$log_file"
             fi
+            # Lead with the diagnostic before verbose annotations, which GitHub may truncate.
+            python3 - "$log_file" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          pattern = re.compile(r"exception|error|failed|failure|could not|unable|out of memory|no space|not found|unsupported|what went wrong|caused by", re.I)
+          matches = [line.strip() for line in lines if pattern.search(line)]
+          summary = " | ".join(matches[-30:] or lines[-80:])[-9000:]
+          summary = summary.replace("%", "%25").replace("::", "%3A%3A")
+          print(f"::error title=Gradle root-cause summary::{summary}")
+          PY
             while IFS= read -r line; do
               line="${line//%/%25}"
               line="${line//$'\r'/%0D}"
