@@ -44,6 +44,10 @@ jobs:
             --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest.emptyModelResponseIsRetriedBeforeFailingTheRun \
             --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
             --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest.streamRequiresNaturalStopBeforeReturningTextOrToolCalls \
+            --tests io.github.mangi.eta.agent.model.AgentPromptBuilderTest \
+            --tests io.github.mangi.eta.agent.runtime.AgentRuntimePolicyTest \
+            --tests io.github.mangi.eta.agent.runtime.AgentRuntimeRequestConfigResolverTest \
+            --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWireTest \
             >"$test_log" 2>&1
           test_status=$?
           cat "$test_log"
