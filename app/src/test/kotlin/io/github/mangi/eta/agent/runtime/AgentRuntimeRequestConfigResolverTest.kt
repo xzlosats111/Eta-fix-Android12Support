@@ -81,10 +81,12 @@ class AgentRuntimeRequestConfigResolverTest {
     @Test
     fun etaVoiceRequestKeepsEntryToolSwitchesWhileTakingRuntimeModel() {
         val entry = modelConfig("entry-key", ReasoningEffort.OFF).copy(
+            toolsEnabled = false,
+            hostedWebSearchEnabled = true,
             terminalTools = true,
             deviceSensitiveReadTools = true,
             deviceSensitiveActionTools = true,
-            browserTools = false,
+            browserTools = true,
         )
         val request = request(source = AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE, config = entry)
 
@@ -97,7 +99,9 @@ class AgentRuntimeRequestConfigResolverTest {
         assertTrue(resolved.terminalTools)
         assertTrue(resolved.deviceSensitiveReadTools)
         assertTrue(resolved.deviceSensitiveActionTools)
-        assertFalse(resolved.browserTools)
+        assertFalse(resolved.toolsEnabled)
+        assertTrue(resolved.browserTools)
+        assertTrue(resolved.hostedWebSearchEnabled)
     }
 
     @Test

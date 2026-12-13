@@ -39,6 +39,8 @@ import io.github.mangi.eta.agent.model.format.AgentTraceFormatter
 import io.github.mangi.eta.agent.model.provider.gemini.GeminiEphemeralState
 
 internal object AgentModelClient {
+    private val INTERNET_TOOL_NAMES = setOf("web_search", "fetch_url", "browser_use")
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
@@ -169,7 +171,7 @@ internal object AgentModelClient {
             extraSystemContext,
         ).length()
         fun toolsFor(capabilities: AgentToolCapabilities): JSONArray {
-            if (rewriteReply) return JSONArray()
+            if (rewriteReply || !config.toolsEnabled) return JSONArray()
             val tools = AgentToolCatalog.build(
                 terminalTools = config.terminalTools,
                 browserTools = config.browserTools,
@@ -187,7 +189,13 @@ internal object AgentModelClient {
             for (index in 0 until additionalTools.length()) {
                 tools.put(additionalTools.opt(index))
             }
-            return toolFilter?.invoke(tools) ?: tools
+            val networkFiltered = if (config.browserTools) tools else JSONArray().also { filtered ->
+                for (index in 0 until tools.length()) {
+                    val tool = tools.optJSONObject(index) ?: continue
+                    if (toolName(tool) !in INTERNET_TOOL_NAMES) filtered.put(tool)
+                }
+            }
+            return toolFilter?.invoke(networkFiltered) ?: networkFiltered
         }
         val tools = toolsFor(initialCapabilities)
         onEvent(
@@ -244,8 +252,12 @@ internal object AgentModelClient {
             // 目录在运行内只增不减，可见不再等于可用：执行前用同一规则复核，
             // 中途失去的能力返回与目录过滤一致的错误码，而不是让底层接口给出含糊的失败。
             toolExecutor = AgentModelClient.ToolExecutor { call ->
-                val unavailable = AgentToolRequirements.find(call.name)
-                    ?.let { capabilitiesProvider().unavailableCode(call.name) }
+                val unavailable = when {
+                    !config.toolsEnabled -> "TOOLS_DISABLED"
+                    !config.browserTools && call.name in INTERNET_TOOL_NAMES -> "INTERNET_DISABLED"
+                    else -> AgentToolRequirements.find(call.name)
+                        ?.let { capabilitiesProvider().unavailableCode(call.name) }
+                }
                 if (unavailable == null) {
                     toolExecutor.execute(call)
                 } else {
@@ -378,6 +390,7 @@ internal object AgentModelClient {
         val geminiEndpointMode: String = GeminiEndpointMode.AI_STUDIO,
         val vertexProject: String = "",
         val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
+        val toolsEnabled: Boolean = true,
         val hostedWebSearchEnabled: Boolean = false,
         val terminalTools: Boolean = false,
         val browserTools: Boolean = true,

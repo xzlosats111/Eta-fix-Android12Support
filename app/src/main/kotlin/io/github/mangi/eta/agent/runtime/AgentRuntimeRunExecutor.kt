@@ -156,12 +156,12 @@ internal class AgentRuntimeRunExecutor(
                     )
                 }
             }
-            val characterMemoryTools = roleplayContext?.let { roleplay ->
+            val characterMemoryTools = roleplayContext?.takeIf { request.config.toolsEnabled }?.let { roleplay ->
                 CharacterMemoryTools(appContext, roleplay.characterId) {
                     runBlocking { AgentMemoryRepository.isEnabled() }
                 }
             }
-            val memoryContext = if (memoryEnabled) {
+            val memoryContext = if (memoryEnabled && request.config.toolsEnabled) {
                 runCatching {
                     ConversationMemoryPins.contextFor(
                         conversationId = conversationId,
@@ -183,7 +183,10 @@ internal class AgentRuntimeRunExecutor(
                 io.github.mangi.eta.agent.device.RootAccess.awaitOrRetryIfPreviouslyGranted(appContext)
             }
             val pendingSkillConflict = PendingSkillConflictCapabilityParser.parse(request.history)
-            val mcpSnapshot = if (scheduledRunContext?.capabilities?.mcpTools == false) {
+            // MCP 传输可能访问远端；全工具关闭或联网关闭时不发现、不发布 MCP 工具。
+            val mcpSnapshot = if (!request.config.toolsEnabled || !request.config.browserTools ||
+                scheduledRunContext?.capabilities?.mcpTools == false
+            ) {
                 McpRunSnapshot.EMPTY
             } else {
                 runBlocking {
@@ -197,7 +200,9 @@ internal class AgentRuntimeRunExecutor(
             }
             val mcpTools = JSONArray().also(mcpSnapshot::appendModelTools)
             val browserKey = AgentConversationIdentity.fromHandoff(request.handoff, request.runId)
-            browserBinding = BrowserSessionRegistry.acquireRun(browserKey, request.runId)
+            if (request.config.browserTools) {
+                browserBinding = BrowserSessionRegistry.acquireRun(browserKey, request.runId)
+            }
             guiRun = guiControl.openRun(request.runId, runController) { status ->
                 acceptEvent(
                     session, AgentEvent.GuiControlChanged(status), archivedEvents,

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -85,7 +87,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.data.model.ReasoningEffort
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
 import io.github.mangi.eta.ui.markdown.EditorialLineHeightStyle
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
@@ -173,6 +177,25 @@ internal fun AgentChatInputBar(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val hapticFeedback = LocalHapticFeedback.current
+    val context = LocalContext.current
+    remember(context.applicationContext) {
+        Prefs.initLocal(context)
+        true
+    }
+    val localPrefs = remember { Prefs.localAgentPreferences() }
+    var toolsEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_TOOLS_ENABLED)) }
+    var internetEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS)) }
+    DisposableEffect(localPrefs) {
+        val target = localPrefs ?: return@DisposableEffect onDispose {}
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            when (key) {
+                Prefs.Keys.AGENT_TOOLS_ENABLED -> toolsEnabled = Prefs.isEnabled(key)
+                Prefs.Keys.AGENT_BROWSER_TOOLS -> internetEnabled = Prefs.isEnabled(key)
+            }
+        }
+        target.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val focusRequester = remember { FocusRequester() }
     val textFieldState = rememberTextFieldState(initialText = input)
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
@@ -486,6 +509,25 @@ internal fun AgentChatInputBar(
                             }
                         }
 
+                        ModeToggleChip(
+                            label = "联网",
+                            enabled = internetEnabled,
+                            onClick = {
+                                val next = !internetEnabled
+                                Prefs.setLocalAgentBoolean(Prefs.Keys.AGENT_BROWSER_TOOLS, next, EtaApp.serviceInstance)
+                                internetEnabled = next
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        ModeToggleChip(
+                            label = "工具",
+                            enabled = toolsEnabled,
+                            onClick = {
+                                val next = !toolsEnabled
+                                Prefs.setLocalAgentBoolean(Prefs.Keys.AGENT_TOOLS_ENABLED, next, EtaApp.serviceInstance)
+                                toolsEnabled = next
+                            },
+                        )
                         Spacer(modifier = Modifier.weight(1f))
 
                         if (showContextUsage && contextUsage.contextTokens != null) {
@@ -633,6 +675,38 @@ internal fun AgentChatInputBar(
 /**
  * 思考强度胶囊：仅含开关两态时单击直接切换，支持多档强度时展开菜单并在胶囊上直接标明英文档位。
  */
+@Composable
+private fun ModeToggleChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val background = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer
+    val foreground = if (enabled) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .heightIn(min = 30.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "$label：${if (enabled) "已开启" else "已关闭"}" }
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = foreground,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
+}
+
 @Composable
 private fun ThinkingEffortChip(
     effort: ReasoningEffort,

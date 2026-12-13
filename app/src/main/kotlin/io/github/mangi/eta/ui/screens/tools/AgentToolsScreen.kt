@@ -85,11 +85,13 @@ fun AgentToolsScreen(
     }
     val localPrefs = remember { Prefs.localAgentPreferences() }
     var disabledTools by remember { mutableStateOf(Prefs.disabledTools(localPrefs)) }
+    var toolsEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_TOOLS_ENABLED)) }
     DisposableEffect(localPrefs) {
         val target = localPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-            if (key == Prefs.Keys.AGENT_DISABLED_TOOLS_JSON) {
-                disabledTools = Prefs.disabledTools(changed)
+            when (key) {
+                Prefs.Keys.AGENT_DISABLED_TOOLS_JSON -> disabledTools = Prefs.disabledTools(changed)
+                Prefs.Keys.AGENT_TOOLS_ENABLED -> toolsEnabled = Prefs.isEnabled(key)
             }
         }
         target.registerOnSharedPreferenceChangeListener(listener)
@@ -223,6 +225,54 @@ fun AgentToolsScreen(
                     end = sidePadding,
                 ),
             ) {
+                item(key = "global-tools-toggle") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !toolsEnabled
+                                    Prefs.setLocalAgentBoolean(
+                                        Prefs.Keys.AGENT_TOOLS_ENABLED,
+                                        next,
+                                        EtaApp.serviceInstance,
+                                    )
+                                    toolsEnabled = next
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "所有工具",
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                Text(
+                                    text = if (toolsEnabled) "已开启 · Agent 可使用下方已启用工具" else "已关闭 · Agent 仅进行纯对话",
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                )
+                            }
+                            GroupBatchTogglePill(
+                                allEnabled = toolsEnabled,
+                                onToggleAll = {
+                                    val next = !toolsEnabled
+                                    Prefs.setLocalAgentBoolean(
+                                        Prefs.Keys.AGENT_TOOLS_ENABLED,
+                                        next,
+                                        EtaApp.serviceInstance,
+                                    )
+                                    toolsEnabled = next
+                                },
+                            )
+                        }
+                    }
+                }
                 item(key = "category-filter") {
                     ToolCategoryFilterStrip(
                         groups = pageVisibleGroups,

@@ -21,6 +21,7 @@ class AgentRuntimePolicyTest {
             AgentRuntimePolicy.Permissions(
                 terminalTools = false,
                 browserTools = false,
+                toolsEnabled = false,
                 autoCompaction = false,
                 subagentTools = false,
                 virtualDisplay = false,
@@ -55,6 +56,7 @@ class AgentRuntimePolicyTest {
             AgentRuntimePolicy.Permissions(
                 terminalTools = false,
                 browserTools = false,
+                toolsEnabled = false,
                 autoCompaction = false,
                 subagentTools = false,
                 virtualDisplay = false,
@@ -101,6 +103,38 @@ class AgentRuntimePolicyTest {
         assertFalse(constrained.browserTools)
         assertTrue(constrained.thinkingEnabled)
         assertEquals(ReasoningEffort.DEFAULT, constrained.reasoningEffort)
+        assertFalse(constrained.deviceDirectTools)
+        assertFalse(constrained.deviceSensitiveReadTools)
+        assertFalse(constrained.deviceSensitiveActionTools)
+        assertFalse(constrained.subagentTools)
+    }
+
+    @Test
+    fun disablingGlobalToolsForcesAllToolFamiliesAndHostedSearchOff() {
+        val requested = modelConfig(terminalTools = true, browserTools = true, thinking = false).copy(
+            toolsEnabled = true,
+            hostedWebSearchEnabled = true,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+        val permissions = AgentRuntimePolicy.Permissions(
+            terminalTools = true,
+            browserTools = true,
+            toolsEnabled = false,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+
+        val constrained = AgentRuntimePolicy.constrain(requested, permissions)
+
+        assertFalse(constrained.toolsEnabled)
+        assertFalse(constrained.terminalTools)
+        assertFalse(constrained.browserTools)
+        assertFalse(constrained.hostedWebSearchEnabled)
         assertFalse(constrained.deviceDirectTools)
         assertFalse(constrained.deviceSensitiveReadTools)
         assertFalse(constrained.deviceSensitiveActionTools)

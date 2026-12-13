@@ -566,6 +566,8 @@ class AgentRuntimeWireTest {
                 model = "qwen3-max",
                 contextWindow = 262_144,
                 systemPrompt = "你是手机 Agent",
+                toolsEnabled = false,
+                hostedWebSearchEnabled = true,
                 terminalTools = true,
                 browserTools = true,
                 deviceDirectTools = true,
@@ -632,6 +634,7 @@ class AgentRuntimeWireTest {
         )
         val legacyBundle = AgentRuntimeWire.toLegacyBundle(request).apply {
             remove("browser_tools")
+            remove("tools_enabled")
             remove("context_window")
             remove("reasoning_effort")
             putBoolean("thinking_enabled", true)
@@ -640,6 +643,7 @@ class AgentRuntimeWireTest {
         val roundTripped = AgentRuntimeWire.runRequestFromBundle(legacyBundle)
 
         assertEquals(true, roundTripped.config.browserTools)
+        assertEquals(true, roundTripped.config.toolsEnabled)
         assertNull(roundTripped.config.contextWindow)
         assertEquals(ReasoningEffort.DEFAULT, roundTripped.config.reasoningEffort)
     }

@@ -57,6 +57,12 @@ internal object AgentPromptBuilder {
         if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
             messages.put(systemMessage(config.systemPrompt))
         }
+        if (!config.toolsEnabled) {
+            messages.put(systemMessage(
+                "本次运行已关闭所有工具。你只能进行纯文本对话，不得调用、声称调用或暗示可用任何工具；不得声称执行了设备操作、联网搜索、网页访问、图像生成或后台任务。若用户要求这些操作，请说明当前工具已关闭。",
+            ))
+            return messages
+        }
         messages.put(
             systemMessage(
                 (if (roleplayContext == null) {
@@ -188,6 +194,11 @@ internal object AgentPromptBuilder {
         buildSkillSystemMessage(skillContext)?.let(messages::put)
         if (extraSystemContext.isNotBlank()) {
             messages.put(systemMessage(extraSystemContext))
+        }
+        if (!config.browserTools) {
+            messages.put(systemMessage(
+                "本次运行已关闭联网能力。不得搜索或访问网页、请求实时网络信息，或声称获得了联网结果；设备本地工具是否可用由其他工具开关决定。",
+            ))
         }
         return messages
     }

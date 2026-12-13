@@ -2163,18 +2163,23 @@ internal class AgentAppState(
                     return@launch
                 }
             }
-            val config = RuntimeConfigRepository.runtimeConfigFor(runModelId)?.copy(
-                terminalTools = agentBooleanForUi(Prefs.Keys.AGENT_TERMINAL_TOOLS),
-                browserTools = agentBooleanForUi(Prefs.Keys.AGENT_BROWSER_TOOLS),
-                deviceDirectTools = agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
-                deviceSensitiveReadTools =
-                    agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_READ_TOOLS),
-                deviceSensitiveActionTools =
-                    agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
-                subagentTools = agentBooleanForUi(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
-                thinkingEnabled = runReasoningEffort.enablesReasoning,
-                reasoningEffort = runReasoningEffort,
-            )
+            val config = RuntimeConfigRepository.runtimeConfigFor(runModelId)?.let { runtimeConfig ->
+                runtimeConfig.copy(
+                    toolsEnabled = agentBooleanForUi(Prefs.Keys.AGENT_TOOLS_ENABLED),
+                    terminalTools = agentBooleanForUi(Prefs.Keys.AGENT_TERMINAL_TOOLS),
+                    browserTools = agentBooleanForUi(Prefs.Keys.AGENT_BROWSER_TOOLS),
+                    hostedWebSearchEnabled = runtimeConfig.hostedWebSearchEnabled &&
+                        agentBooleanForUi(Prefs.Keys.AGENT_BROWSER_TOOLS),
+                    deviceDirectTools = agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
+                    deviceSensitiveReadTools =
+                        agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_READ_TOOLS),
+                    deviceSensitiveActionTools =
+                        agentBooleanForUi(Prefs.Keys.AGENT_DEVICE_SENSITIVE_ACTION_TOOLS),
+                    subagentTools = agentBooleanForUi(Prefs.Keys.AGENT_SUBAGENT_ENABLED),
+                    thinkingEnabled = runReasoningEffort.enablesReasoning,
+                    reasoningEffort = runReasoningEffort,
+                )
+            }
             if (config == null) {
                 withContext(Dispatchers.Main) {
                     applyRunResult(

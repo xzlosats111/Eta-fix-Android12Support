@@ -131,6 +131,7 @@ internal object AgentRuntimeWire {
     private const val KEY_GEMINI_ENDPOINT_MODE = "gemini_endpoint_mode"
     private const val KEY_VERTEX_PROJECT = "vertex_project"
     private const val KEY_VERTEX_LOCATION = "vertex_location"
+    private const val KEY_TOOLS_ENABLED = "tools_enabled"
     private const val KEY_HOSTED_WEB_SEARCH_ENABLED = "hosted_web_search_enabled"
     private const val KEY_TERMINAL_TOOLS = "terminal_tools"
     private const val KEY_BROWSER_TOOLS = "browser_tools"
@@ -358,6 +359,7 @@ internal object AgentRuntimeWire {
         putString(KEY_GEMINI_ENDPOINT_MODE, request.config.geminiEndpointMode)
         putString(KEY_VERTEX_PROJECT, request.config.vertexProject)
         putString(KEY_VERTEX_LOCATION, request.config.vertexLocation)
+        putBoolean(KEY_TOOLS_ENABLED, request.config.toolsEnabled)
         putBoolean(KEY_HOSTED_WEB_SEARCH_ENABLED, request.config.hostedWebSearchEnabled)
         putBoolean(KEY_TERMINAL_TOOLS, request.config.terminalTools)
         putBoolean(KEY_BROWSER_TOOLS, request.config.browserTools)
@@ -519,6 +521,7 @@ internal object AgentRuntimeWire {
                 vertexProject = bundle.getString(KEY_VERTEX_PROJECT).orEmpty().trim(),
                 vertexLocation = bundle.getString(KEY_VERTEX_LOCATION).orEmpty().trim()
                     .ifBlank { io.github.mangi.eta.data.model.GeminiProviderSetting.DEFAULT_VERTEX_LOCATION },
+                toolsEnabled = bundle.getBoolean(KEY_TOOLS_ENABLED, true),
                 hostedWebSearchEnabled = bundle.getBoolean(KEY_HOSTED_WEB_SEARCH_ENABLED, false),
                 terminalTools = bundle.getBoolean(KEY_TERMINAL_TOOLS),
                 browserTools = if (bundle.containsKey(KEY_BROWSER_TOOLS)) {

@@ -35,8 +35,10 @@ internal object AgentRuntimeRequestConfigResolver {
                 ?: runtimeConfig.effectiveReasoningEffort
         } else runtimeConfig.effectiveReasoningEffort
         val config = runtimeConfig.copy(
+            toolsEnabled = entry.toolsEnabled,
             terminalTools = entry.terminalTools,
             browserTools = entry.browserTools,
+            hostedWebSearchEnabled = entry.hostedWebSearchEnabled,
             deviceDirectTools = entry.deviceDirectTools,
             deviceSensitiveReadTools = entry.deviceSensitiveReadTools,
             deviceSensitiveActionTools = entry.deviceSensitiveActionTools,

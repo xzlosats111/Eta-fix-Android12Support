@@ -13,6 +13,7 @@ internal object AgentRuntimePolicy {
     data class Permissions(
         val terminalTools: Boolean,
         val browserTools: Boolean,
+        val toolsEnabled: Boolean = true,
         val deviceDirectTools: Boolean = false,
         val deviceSensitiveReadTools: Boolean = false,
         val deviceSensitiveActionTools: Boolean = false,
@@ -23,6 +24,7 @@ internal object AgentRuntimePolicy {
 
     fun permissions(preferences: SharedPreferences?): Permissions =
         Permissions(
+            toolsEnabled = preferences.allowed(Prefs.Keys.AGENT_TOOLS_ENABLED),
             terminalTools = preferences.allowed(Prefs.Keys.AGENT_TERMINAL_TOOLS),
             browserTools = preferences.allowed(Prefs.Keys.AGENT_BROWSER_TOOLS),
             deviceDirectTools = preferences.allowed(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
@@ -41,18 +43,22 @@ internal object AgentRuntimePolicy {
     ): AgentModelClient.ModelConfig {
         val effectiveEffort = config.effectiveReasoningEffort
         val thinkingEnabled = effectiveEffort.enablesReasoning
+        val toolsAllowed = config.toolsEnabled && permissions.toolsEnabled
         val constrained = config.copy(
-            terminalTools = config.terminalTools && permissions.terminalTools,
-            browserTools = config.browserTools && permissions.browserTools,
-            deviceDirectTools = config.deviceDirectTools && permissions.deviceDirectTools,
+            toolsEnabled = toolsAllowed,
+            terminalTools = config.terminalTools && toolsAllowed && permissions.terminalTools,
+            browserTools = config.browserTools && toolsAllowed && permissions.browserTools,
+            hostedWebSearchEnabled =
+                config.hostedWebSearchEnabled && config.browserTools && toolsAllowed && permissions.browserTools,
+            deviceDirectTools = config.deviceDirectTools && toolsAllowed && permissions.deviceDirectTools,
             deviceSensitiveReadTools =
-                config.deviceSensitiveReadTools && permissions.deviceSensitiveReadTools,
+                config.deviceSensitiveReadTools && toolsAllowed && permissions.deviceSensitiveReadTools,
             deviceSensitiveActionTools =
-                config.deviceSensitiveActionTools && permissions.deviceSensitiveActionTools,
+                config.deviceSensitiveActionTools && toolsAllowed && permissions.deviceSensitiveActionTools,
             thinkingEnabled = thinkingEnabled,
             reasoningEffort = effectiveEffort,
             autoCompactionEnabled = config.autoCompactionEnabled && permissions.autoCompaction,
-            subagentTools = config.subagentTools && permissions.subagentTools,
+            subagentTools = config.subagentTools && toolsAllowed && permissions.subagentTools,
         )
         if (thinkingEnabled) return constrained
         return constrained.copy(

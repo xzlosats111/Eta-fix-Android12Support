@@ -239,6 +239,38 @@ class AgentPromptBuilderTest {
     }
 
     @Test
+    fun globalToolOffProducesOnlyAnExplicitPureConversationPolicy() {
+        val messages = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig("你是一个助理", terminalTools = true, browserTools = true)
+                .copy(toolsEnabled = false, hostedWebSearchEnabled = true, subagentTools = true),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = true,
+        )
+        val prompt = messages.systemContents().joinToString("\n")
+        assertTrue(prompt.contains("纯文本对话"))
+        assertTrue(prompt.contains("不得调用"))
+        assertFalse(prompt.contains("terminal(action=check_root)"))
+        assertFalse(prompt.contains("web_search"))
+        assertFalse(prompt.contains("subagent"))
+    }
+
+    @Test
+    fun disablingInternetOmitsWebToolInstructionsAndAddsExplicitRestriction() {
+        val messages = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig("", terminalTools = false, browserTools = false)
+                .copy(hostedWebSearchEnabled = true),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = false,
+        )
+        val prompt = messages.systemContents().joinToString("\n")
+        assertTrue(prompt.contains("已关闭联网能力"))
+        assertFalse(prompt.contains("web_search"))
+        assertFalse(prompt.contains("fetch_url"))
+    }
+
+    @Test
     fun enabledMemoryIsInjectedAsBackgroundWithRevisionAndPriorityBoundary() {
         val messages = AgentPromptBuilder.buildInitialMessages(
             config = modelConfig("", terminalTools = false, browserTools = false),
