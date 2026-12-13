@@ -59,7 +59,7 @@ internal class AgentModelRetry(
                         maxAttempts = MAX_RETRIES,
                         delayMs = delayMs.toInt(),
                         reasonCode = classified.code,
-                        diagnostic = classified.message.take(MAX_RETRY_DIAGNOSTIC_CHARS),
+                        diagnostic = classified.message.orEmpty().take(MAX_RETRY_DIAGNOSTIC_CHARS),
                     ),
                 )
                 waitBeforeRetry(controller, delayMs)
