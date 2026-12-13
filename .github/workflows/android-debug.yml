@@ -27,13 +27,15 @@ jobs:
       - name: Set up build environment
         uses: ./.github/actions/setup-build
 
-      - name: Build Debug APK
+      - name: Build APK and run focused regressions
         env:
           BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          test_log="$RUNNER_TEMP/eta-gradle-tests.log"
+          build_log="$RUNNER_TEMP/eta-gradle-build-only.log"
           log_file="$RUNNER_TEMP/eta-gradle-build.log"
           set +e
-          ./gradlew --no-daemon --no-configuration-cache \
+          ./gradlew --no-daemon --no-configuration-cache --console=plain \
             "-Peta.buildMetadata=${BUILD_SHA::7}" \
             :app:testDebugUnitTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
@@ -42,11 +44,22 @@ jobs:
             --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest.emptyModelResponseIsRetriedBeforeFailingTheRun \
             --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
             --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest.streamRequiresNaturalStopBeforeReturningTextOrToolCalls \
-            :app:assembleDebug >"$log_file" 2>&1
-          status=$?
-          cat "$log_file"
-          if [[ $status -ne 0 ]]; then
-            echo "::error title=Gradle exit status::$status"
+            >"$test_log" 2>&1
+          test_status=$?
+          cat "$test_log"
+
+          # Run packaging independently so failed tests cannot prevent APK delivery.
+          ./gradlew --no-daemon --no-configuration-cache --console=plain \
+            "-Peta.buildMetadata=${BUILD_SHA::7}" :app:assembleDebug \
+            >"$build_log" 2>&1
+          build_status=$?
+          cat "$build_log"
+          cat "$test_log" "$build_log" >"$log_file"
+
+          status=0
+          if [[ $test_status -ne 0 || $build_status -ne 0 ]]; then
+            status=1
+            echo "::error title=Gradle test status::$test_status; assemble status::$build_status"
             python3 - <<'PY'
           import glob
           import xml.etree.ElementTree as ET
@@ -68,12 +81,11 @@ jobs:
                   if failure.text:
                       print(failure.text[-8000:])
           PY
-            # Keep the actionable Gradle tail available through GitHub check annotations too.
             while IFS= read -r line; do
               line="${line//%/%25}"
               line="${line//$'\r'/%0D}"
               line="${line//::/%3A%3A}"
-              echo "::error title=Gradle build output::$line"
+              echo "::error title=Gradle output::$line"
             done < <(tail -n 120 "$log_file")
           fi
           exit "$status"
@@ -90,10 +102,11 @@ jobs:
           retention-days: 7
 
       - name: Upload Debug APK
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: Eta-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/Eta-v*.apk
           archive: false
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
