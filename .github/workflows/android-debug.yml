@@ -35,7 +35,7 @@ jobs:
           build_log="$RUNNER_TEMP/eta-gradle-build-only.log"
           log_file="$RUNNER_TEMP/eta-gradle-build.log"
           set +e
-          ./gradlew --no-daemon --no-configuration-cache --console=plain \
+          ./gradlew --no-daemon --no-configuration-cache --console=plain --stacktrace \
             "-Peta.buildMetadata=${BUILD_SHA::7}" \
             :app:testDebugUnitTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
@@ -49,7 +49,7 @@ jobs:
           cat "$test_log"
 
           # Run packaging independently so failed tests cannot prevent APK delivery.
-          ./gradlew --no-daemon --no-configuration-cache --console=plain \
+          ./gradlew --no-daemon --no-configuration-cache --console=plain --stacktrace \
             "-Peta.buildMetadata=${BUILD_SHA::7}" :app:assembleDebug \
             >"$build_log" 2>&1
           build_status=$?
@@ -81,6 +81,11 @@ jobs:
                   if failure.text:
                       print(failure.text[-8000:])
           PY
+            daemon_log=$(find "$HOME/.gradle/daemon" -name 'daemon-*.out.log' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)
+            if [[ -n "$daemon_log" && -f "$daemon_log" ]]; then
+              printf '\n--- Gradle daemon log: %s ---\n' "$daemon_log" >>"$log_file"
+              tail -n 120 "$daemon_log" >>"$log_file"
+            fi
             while IFS= read -r line; do
               line="${line//%/%25}"
               line="${line//$'\r'/%0D}"
@@ -98,6 +103,7 @@ jobs:
           path: |
             ${{ runner.temp }}/eta-gradle-build.log
             app/build/test-results/testDebugUnitTest/*.xml
+            ~/.gradle/daemon/*/daemon-*.out.log
           if-no-files-found: warn
           retention-days: 7
 
