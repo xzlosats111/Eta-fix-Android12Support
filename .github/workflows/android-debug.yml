@@ -92,6 +92,30 @@ jobs:
               line="${line//::/%3A%3A}"
               echo "::error title=Gradle output::$line"
             done < <(tail -n 120 "$log_file")
+            # Put root-cause summaries last so GitHub retains them when it truncates annotations.
+            while IFS= read -r line; do
+              line="${line//%/%25}"
+              line="${line//$'\r'/%0D}"
+              line="${line//::/%3A%3A}"
+              echo "::error title=Build root cause::$line"
+            done < <(grep -E '(^e: |^FAILURE:|What went wrong:|^> |Caused by:|error:)' "$log_file" | tail -n 30)
+            python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      summary = f"{case.get('classname', '')}.{case.get('name', '')}: {failure.get('message', '')}"
+                      summary = summary.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A").replace("::", "%3A%3A")
+                      print(f"::error title=Failed test root cause::{summary}")
+          PY
           fi
           exit "$status"
 
