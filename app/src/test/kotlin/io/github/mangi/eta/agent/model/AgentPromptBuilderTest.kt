@@ -240,7 +240,7 @@ class AgentPromptBuilderTest {
     }
 
     @Test
-    fun globalToolOffProducesOnlyAnExplicitPureConversationPolicy() {
+    fun generalToolOffKeepsNetworkOnlyPromptWhenInternetIsEnabled() {
         val messages = AgentPromptBuilder.buildSystemMessages(
             config = modelConfig("你是一个助理", terminalTools = true, browserTools = true)
                 .copy(toolsEnabled = false, hostedWebSearchEnabled = true, subagentTools = true),
@@ -249,11 +249,27 @@ class AgentPromptBuilderTest {
             rootAvailable = true,
         )
         val prompt = messages.systemContents().joinToString("\n")
-        assertTrue(prompt.contains("纯文本对话"))
-        assertTrue(prompt.contains("不得调用"))
+        assertTrue(prompt.contains("联网能力独立开启"))
+        assertTrue(prompt.contains("只允许网页搜索与网页读取/浏览工具"))
+        assertTrue(prompt.contains("不得调用或声称调用设备、终端、文件、MCP、子代理"))
         assertFalse(prompt.contains("terminal(action=check_root)"))
-        assertFalse(prompt.contains("web_search"))
-        assertFalse(prompt.contains("subagent"))
+        assertFalse(prompt.contains("subagent(action"))
+        assertFalse(prompt.contains("图像生成"))
+    }
+
+    @Test
+    fun bothToolAndInternetOffProducesPureConversationPolicy() {
+        val messages = AgentPromptBuilder.buildSystemMessages(
+            config = modelConfig("", terminalTools = true, browserTools = false)
+                .copy(toolsEnabled = false, hostedWebSearchEnabled = true),
+            skillContext = SkillContext.EMPTY,
+            memoryContext = AgentMemoryContext.DISABLED,
+            rootAvailable = true,
+        )
+        val prompt = messages.systemContents().joinToString("\n")
+        assertTrue(prompt.contains("关闭所有工具和联网能力"))
+        assertTrue(prompt.contains("纯文本对话"))
+        assertFalse(prompt.contains("网页搜索与网页读取/浏览工具"))
     }
 
     @Test

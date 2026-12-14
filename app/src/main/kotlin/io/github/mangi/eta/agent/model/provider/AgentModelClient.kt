@@ -171,23 +171,35 @@ internal object AgentModelClient {
             extraSystemContext,
         ).length()
         fun toolsFor(capabilities: AgentToolCapabilities): JSONArray {
-            if (rewriteReply || !config.toolsEnabled) return JSONArray()
-            val tools = AgentToolCatalog.build(
-                terminalTools = config.terminalTools,
-                browserTools = config.browserTools,
-                deviceDirectTools = config.deviceDirectTools,
-                deviceSensitiveReadTools = config.deviceSensitiveReadTools,
-                deviceSensitiveActionTools = config.deviceSensitiveActionTools,
-                skillGitHubDiscovery = true,
-                skillGitHubInstall = true,
-                memoryTools = memoryContext.enabled,
-                memoryWritable = roleplayContext == null,
-                capabilities = capabilities,
-                localWebSearch = !config.usesHostedWebSearch,
-                disabledTools = Prefs.disabledTools(),
-            )
-            for (index in 0 until additionalTools.length()) {
-                tools.put(additionalTools.opt(index))
+            if (rewriteReply) return JSONArray()
+            val disabledTools = Prefs.disabledTools()
+            val tools = if (config.toolsEnabled) {
+                AgentToolCatalog.build(
+                    terminalTools = config.terminalTools,
+                    browserTools = config.browserTools,
+                    deviceDirectTools = config.deviceDirectTools,
+                    deviceSensitiveReadTools = config.deviceSensitiveReadTools,
+                    deviceSensitiveActionTools = config.deviceSensitiveActionTools,
+                    skillGitHubDiscovery = true,
+                    skillGitHubInstall = true,
+                    memoryTools = memoryContext.enabled,
+                    memoryWritable = roleplayContext == null,
+                    capabilities = capabilities,
+                    localWebSearch = !config.usesHostedWebSearch,
+                    disabledTools = disabledTools,
+                )
+            } else {
+                // “工具”总开关只关闭本地/扩展工具；联网能力由独立的 browserTools 开关裁决。
+                AgentToolCatalog.buildInternetOnly(
+                    browserTools = config.browserTools,
+                    hostedWebSearch = config.usesHostedWebSearch,
+                    disabledTools = disabledTools,
+                )
+            }
+            if (config.toolsEnabled) {
+                for (index in 0 until additionalTools.length()) {
+                    tools.put(additionalTools.opt(index))
+                }
             }
             val networkFiltered = if (config.browserTools) tools else JSONArray().also { filtered ->
                 for (index in 0 until tools.length()) {
@@ -195,7 +207,19 @@ internal object AgentModelClient {
                     if (toolName(tool) !in INTERNET_TOOL_NAMES) filtered.put(tool)
                 }
             }
-            return toolFilter?.invoke(networkFiltered) ?: networkFiltered
+            val filteredByCaller = toolFilter?.invoke(networkFiltered) ?: networkFiltered
+            if (config.toolsEnabled && config.browserTools) return filteredByCaller
+            return JSONArray().also { allowedTools ->
+                for (index in 0 until filteredByCaller.length()) {
+                    val tool = filteredByCaller.optJSONObject(index) ?: continue
+                    val isInternetTool = toolName(tool) in INTERNET_TOOL_NAMES
+                    if ((config.toolsEnabled && !isInternetTool) ||
+                        (!config.toolsEnabled && config.browserTools && isInternetTool)
+                    ) {
+                        allowedTools.put(tool)
+                    }
+                }
+            }
         }
         val tools = toolsFor(initialCapabilities)
         onEvent(
@@ -253,7 +277,7 @@ internal object AgentModelClient {
             // 中途失去的能力返回与目录过滤一致的错误码，而不是让底层接口给出含糊的失败。
             toolExecutor = AgentModelClient.ToolExecutor { call ->
                 val unavailable = when {
-                    !config.toolsEnabled -> "TOOLS_DISABLED"
+                    !config.toolsEnabled && call.name !in INTERNET_TOOL_NAMES -> "TOOLS_DISABLED"
                     !config.browserTools && call.name in INTERNET_TOOL_NAMES -> "INTERNET_DISABLED"
                     else -> AgentToolRequirements.find(call.name)
                         ?.let { capabilitiesProvider().unavailableCode(call.name) }
@@ -390,6 +414,7 @@ internal object AgentModelClient {
         val geminiEndpointMode: String = GeminiEndpointMode.AI_STUDIO,
         val vertexProject: String = "",
         val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
+        /** 一般/本地与扩展工具总开关；browserTools 与托管搜索保持独立。 */
         val toolsEnabled: Boolean = true,
         val hostedWebSearchEnabled: Boolean = false,
         val terminalTools: Boolean = false,

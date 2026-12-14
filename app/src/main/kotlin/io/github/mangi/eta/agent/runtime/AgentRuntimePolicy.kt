@@ -13,6 +13,7 @@ internal object AgentRuntimePolicy {
     data class Permissions(
         val terminalTools: Boolean,
         val browserTools: Boolean,
+        /** 一般/本地与扩展工具总开关；网页能力由 browserTools 独立授权。 */
         val toolsEnabled: Boolean = true,
         val deviceDirectTools: Boolean = false,
         val deviceSensitiveReadTools: Boolean = false,
@@ -47,9 +48,9 @@ internal object AgentRuntimePolicy {
         val constrained = config.copy(
             toolsEnabled = toolsAllowed,
             terminalTools = config.terminalTools && toolsAllowed && permissions.terminalTools,
-            browserTools = config.browserTools && toolsAllowed && permissions.browserTools,
+            browserTools = config.browserTools && permissions.browserTools,
             hostedWebSearchEnabled =
-                config.hostedWebSearchEnabled && config.browserTools && toolsAllowed && permissions.browserTools,
+                config.hostedWebSearchEnabled && config.browserTools && permissions.browserTools,
             deviceDirectTools = config.deviceDirectTools && toolsAllowed && permissions.deviceDirectTools,
             deviceSensitiveReadTools =
                 config.deviceSensitiveReadTools && toolsAllowed && permissions.deviceSensitiveReadTools,

@@ -110,7 +110,7 @@ class AgentRuntimePolicyTest {
     }
 
     @Test
-    fun disablingGlobalToolsForcesAllToolFamiliesAndHostedSearchOff() {
+    fun disablingGeneralToolsLeavesIndependentInternetCapabilityAvailable() {
         val requested = modelConfig(terminalTools = true, browserTools = true, thinking = false).copy(
             toolsEnabled = true,
             hostedWebSearchEnabled = true,
@@ -133,12 +133,35 @@ class AgentRuntimePolicyTest {
 
         assertFalse(constrained.toolsEnabled)
         assertFalse(constrained.terminalTools)
-        assertFalse(constrained.browserTools)
-        assertFalse(constrained.hostedWebSearchEnabled)
+        assertTrue(constrained.browserTools)
+        assertTrue(constrained.hostedWebSearchEnabled)
         assertFalse(constrained.deviceDirectTools)
         assertFalse(constrained.deviceSensitiveReadTools)
         assertFalse(constrained.deviceSensitiveActionTools)
         assertFalse(constrained.subagentTools)
+    }
+
+    @Test
+    fun disablingInternetDoesNotDisableUnrelatedGeneralTools() {
+        val requested = modelConfig(terminalTools = true, browserTools = false, thinking = false).copy(
+            hostedWebSearchEnabled = true,
+        )
+        val permissions = AgentRuntimePolicy.Permissions(
+            terminalTools = true,
+            browserTools = false,
+            toolsEnabled = true,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+
+        val constrained = AgentRuntimePolicy.constrain(requested, permissions)
+
+        assertTrue(constrained.toolsEnabled)
+        assertTrue(constrained.terminalTools)
+        assertFalse(constrained.browserTools)
+        assertFalse(constrained.hostedWebSearchEnabled)
     }
 
     @Test

@@ -50,6 +50,32 @@ class AgentToolCatalogTest {
     }
 
     @Test
+    fun internetToolsRemainIndependentlyAvailableWhenGeneralToolsAreDisabled() {
+        val localSearch = AgentToolCatalog.buildInternetOnly(
+            browserTools = true,
+            hostedWebSearch = false,
+        ).toolNames()
+        val hostedSearch = AgentToolCatalog.buildInternetOnly(
+            browserTools = true,
+            hostedWebSearch = true,
+        ).toolNames()
+        val searchDisabled = AgentToolCatalog.buildInternetOnly(
+            browserTools = true,
+            hostedWebSearch = false,
+            disabledTools = setOf("web_search"),
+        ).toolNames()
+        val internetDisabled = AgentToolCatalog.buildInternetOnly(
+            browserTools = false,
+            hostedWebSearch = false,
+        )
+
+        assertEquals(BROWSER_TOOLS, localSearch.toSet())
+        assertEquals(setOf("browser_use", "fetch_url"), hostedSearch.toSet())
+        assertEquals(setOf("browser_use", "fetch_url"), searchDisabled.toSet())
+        assertEquals(0, internetDisabled.length())
+    }
+
+    @Test
     fun browserToolAllowsArbitraryUrlsAndFormSubmission() {
         val function = AgentToolCatalog.build(
             terminalTools = false,

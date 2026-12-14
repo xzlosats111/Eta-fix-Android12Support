@@ -86,12 +86,14 @@ fun AgentToolsScreen(
     val localPrefs = remember { Prefs.localAgentPreferences() }
     var disabledTools by remember { mutableStateOf(Prefs.disabledTools(localPrefs)) }
     var toolsEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_TOOLS_ENABLED)) }
+    var internetEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS)) }
     DisposableEffect(localPrefs) {
         val target = localPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
             when (key) {
                 Prefs.Keys.AGENT_DISABLED_TOOLS_JSON -> disabledTools = Prefs.disabledTools(changed)
                 Prefs.Keys.AGENT_TOOLS_ENABLED -> toolsEnabled = Prefs.isEnabled(key)
+                Prefs.Keys.AGENT_BROWSER_TOOLS -> internetEnabled = Prefs.isEnabled(key)
             }
         }
         target.registerOnSharedPreferenceChangeListener(listener)
@@ -248,12 +250,16 @@ fun AgentToolsScreen(
                         ) {
                             androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "所有工具",
+                                    text = "工具总开关",
                                     color = MiuixTheme.colorScheme.onSurface,
                                     style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 Text(
-                                    text = if (toolsEnabled) "已开启 · Agent 可使用下方已启用工具" else "已关闭 · Agent 仅进行纯对话",
+                                    text = when {
+                                        toolsEnabled -> "已开启 · 受下方单项开关限制"
+                                        internetEnabled -> "已关闭 · 联网搜索仍保持开启"
+                                        else -> "已关闭 · 可在输入框独立开启联网搜索，当前仅纯对话"
+                                    },
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     style = MiuixTheme.textStyles.footnote1,
                                 )

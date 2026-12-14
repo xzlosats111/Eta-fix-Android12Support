@@ -45,6 +45,7 @@ jobs:
             --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
             --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest.streamRequiresNaturalStopBeforeReturningTextOrToolCalls \
             --tests io.github.mangi.eta.agent.model.AgentPromptBuilderTest \
+            --tests io.github.mangi.eta.agent.model.catalog.AgentToolCatalogTest \
             --tests io.github.mangi.eta.agent.runtime.AgentRuntimePolicyTest \
             --tests io.github.mangi.eta.agent.runtime.AgentRuntimeRequestConfigResolverTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWireTest \
