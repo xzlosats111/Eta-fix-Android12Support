@@ -254,7 +254,7 @@ class AgentPromptBuilderTest {
         assertTrue(prompt.contains("不得调用或声称调用设备、终端、文件、MCP、子代理"))
         assertFalse(prompt.contains("terminal(action=check_root)"))
         assertFalse(prompt.contains("subagent(action"))
-        assertFalse(prompt.contains("图像生成"))
+        assertTrue(prompt.contains("图像生成等其他工具"))
     }
 
     @Test
