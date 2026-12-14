@@ -96,6 +96,7 @@ import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.markdown.EditorialLineHeightStyle
 import io.github.mangi.eta.ui.markdown.MarkdownTone
+import io.github.mangi.eta.ui.markdown.NativeSelectableText
 import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.ui.markdown.StreamingMarkdown
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
@@ -902,26 +903,23 @@ private fun AgentMessageBlock(
                 )
             }
             message.renderMarkdown -> {
-                SelectionContainer {
-                    StaticMarkdown(
-                        content = message.content,
-                        tone = MarkdownTone.Answer,
-                        parsed = completedDocument,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                StaticMarkdown(
+                    content = message.content,
+                    tone = MarkdownTone.Answer,
+                    parsed = completedDocument,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             message.content.isNotBlank() -> {
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MiuixTheme.textStyles.body1.copy(
-                            lineHeight = 25.sp,
-                            lineHeightStyle = EditorialLineHeightStyle,
-                        ),
+                NativeSelectableText(
+                    text = AnnotatedString(message.content),
+                    style = MiuixTheme.textStyles.body1.copy(
                         color = MiuixTheme.colorScheme.onSurface,
-                    )
-                }
+                        lineHeight = 25.sp,
+                        lineHeightStyle = EditorialLineHeightStyle,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 

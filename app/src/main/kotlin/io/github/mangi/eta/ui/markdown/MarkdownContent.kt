@@ -253,11 +253,10 @@ private fun MarkdownText(
     val reveal = scope.reveal
     // 空单元格没有可显现的文字，也不占用显现协调器的 key。
     if (reveal == null || block.text.isEmpty()) {
-        Text(
+        NativeSelectableText(
             text = block.text,
             style = style,
             softWrap = softWrap,
-            inlineContent = inlineContent,
             modifier = modifier,
         )
         return
