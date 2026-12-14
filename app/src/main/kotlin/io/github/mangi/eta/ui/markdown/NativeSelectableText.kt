@@ -72,7 +72,7 @@ private fun applyTextStyle(
     style: TextStyle,
     softWrap: Boolean,
 ) {
-    if (style.color.isSpecified) view.setTextColor(style.color.toArgb())
+    if (style.color != Color.Unspecified) view.setTextColor(style.color.toArgb())
     if (style.fontSize != TextUnit.Unspecified) {
         view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, style.fontSize.value)
     }
@@ -105,8 +105,8 @@ private fun AnnotatedString.toAndroidSpannable(
         val start = range.start
         val end = range.end
         if (start >= end || start < 0 || end > length) return@forEach
-        if (span.color.isSpecified) target.setSpan(ForegroundColorSpan(span.color.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (span.background.isSpecified) target.setSpan(BackgroundColorSpan(span.background.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (span.color != Color.Unspecified) target.setSpan(ForegroundColorSpan(span.color.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (span.background != Color.Unspecified) target.setSpan(BackgroundColorSpan(span.background.toArgb()), start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         val bold = span.fontWeight?.weight?.let { it >= 600 } == true
         val italic = span.fontStyle == FontStyle.Italic
         if (bold || italic) {
