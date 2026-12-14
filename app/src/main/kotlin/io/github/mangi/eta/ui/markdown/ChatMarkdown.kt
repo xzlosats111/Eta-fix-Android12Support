@@ -45,7 +45,8 @@ internal fun StaticMarkdown(
         // 解析完成前以同字号原文占位，高度与最终排版接近，避免列表越界绘制。
         Text(text = content, style = style.body, modifier = modifier)
     } else {
-        MarkdownContent(document = document, style = style, modifier = modifier)
+        // 静态视图使用系统文本选择；流式显现由 StreamingMarkdown 负责，不经过这里。
+        MarkdownContent(document = document, style = style, modifier = modifier, selectable = true)
     }
 }
 

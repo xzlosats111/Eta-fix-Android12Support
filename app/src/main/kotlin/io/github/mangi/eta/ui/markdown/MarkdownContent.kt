@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -93,8 +94,11 @@ internal fun MarkdownContent(
     style: MarkdownStyle,
     modifier: Modifier = Modifier,
     reveal: SmoothTextRevealCoordinator? = null,
+    selectable: Boolean = false,
 ) {
-    val scope = remember(style, reveal) { MarkdownRenderScope(style, reveal) }
+    val scope = remember(style, reveal, selectable) {
+        MarkdownRenderScope(style, reveal, selectable = selectable)
+    }
     MarkdownBlockColumn(blocks = document.blocks, scope = scope, compact = false, modifier = modifier)
 }
 
@@ -162,8 +166,13 @@ private class MarkdownRenderScope(
     val style: MarkdownStyle,
     val reveal: SmoothTextRevealCoordinator?,
     val inQuote: Boolean = false,
+    /** 静态视图的文本块改用系统文本选择（原生 TextView）；流式显现期间保持 Compose 文本。 */
+    val selectable: Boolean = false,
 ) {
-    fun quoted() = MarkdownRenderScope(style.quoted(), reveal, inQuote = true)
+    fun quoted() = MarkdownRenderScope(style.quoted(), reveal, inQuote = true, selectable = selectable)
+
+    /** 表格单元格依赖 Compose 的固有宽度测量排版，不走原生文本视图。 */
+    fun composeOnly() = if (selectable) MarkdownRenderScope(style, reveal, inQuote, selectable = false) else this
 }
 
 /** 嵌套列表的层级只影响 marker 字形，用 CompositionLocal 传递，块组件不必逐层转发。 */
@@ -213,7 +222,12 @@ private fun MarkdownBlockView(block: MarkdownBlock, scope: MarkdownRenderScope) 
         is MarkdownQuote -> MarkdownQuoteBlock(block, scope)
         is MarkdownAlert -> MarkdownAlertBlock(block, scope)
         is MarkdownList -> MarkdownListBlock(block, scope)
-        is MarkdownTable -> MarkdownTableBlock(block, scope)
+        is MarkdownTable -> if (scope.selectable) {
+            // 表格单元格仍是 Compose 文本（原生单元格需要固有宽度测量），沿用原有的选择容器。
+            SelectionContainer { MarkdownTableBlock(block, scope) }
+        } else {
+            MarkdownTableBlock(block, scope)
+        }
         is MarkdownTableCell -> MarkdownText(
             block = block,
             style = scope.style.table,
@@ -239,6 +253,21 @@ private fun MarkdownText(
     softWrap: Boolean = true,
     maxInlineMathWidth: Dp? = null,
 ) {
+    // 行内公式在字体加载完成前保持 Compose 路径（那里有占位与回退），避免原生视图直接显示占位字符。
+    val nativeReady = scope.selectable && scope.reveal == null &&
+        (block.inlineMath.isEmpty() || RaTeXFontRegistry.rememberFontsReady())
+    if (nativeReady) {
+        NativeSelectableMarkdownText(
+            text = block.text,
+            style = style,
+            inlineMath = block.inlineMath,
+            fallbackColor = scope.style.textColor,
+            modifier = modifier,
+            softWrap = softWrap,
+            maxInlineMathWidth = maxInlineMathWidth,
+        )
+        return
+    }
     val inlineContent = if (block.inlineMath.isEmpty()) {
         emptyMap()
     } else {
@@ -654,6 +683,7 @@ internal fun listMarkerVisible(
 @Composable
 private fun MarkdownTableBlock(block: MarkdownTable, scope: MarkdownRenderScope) {
     val style = scope.style
+    val cellScope = remember(scope) { scope.composeOnly() }
     val bodyStyles = remember(style, block.alignments) {
         block.alignments.map { align -> style.table.copy(textAlign = align.textAlign) }
     }
@@ -701,7 +731,7 @@ private fun MarkdownTableBlock(block: MarkdownTable, scope: MarkdownRenderScope)
                             MarkdownText(
                                 block = cell,
                                 style = if (rowIndex == 0) headerStyles[column] else bodyStyles[column],
-                                scope = scope,
+                                scope = cellScope,
                                 // 单元格以固定宽度测量，不需要 fill；fill 会干扰列宽的固有尺寸查询。
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                                 maxInlineMathWidth = TableMaxColumnWidth - 24.dp,

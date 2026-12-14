@@ -96,6 +96,7 @@ import io.github.mangi.eta.agent.model.AgentFileReferencePromptCodec
 import io.github.mangi.eta.agent.overlay.toolDisplayName
 import io.github.mangi.eta.ui.markdown.EditorialLineHeightStyle
 import io.github.mangi.eta.ui.markdown.MarkdownTone
+import io.github.mangi.eta.ui.markdown.NativeSelectableMarkdownText
 import io.github.mangi.eta.ui.markdown.StaticMarkdown
 import io.github.mangi.eta.ui.markdown.StreamingMarkdown
 import io.github.mangi.eta.ui.markdown.StreamingMarkdownState
@@ -902,26 +903,26 @@ private fun AgentMessageBlock(
                 )
             }
             message.renderMarkdown -> {
-                SelectionContainer {
-                    StaticMarkdown(
-                        content = message.content,
-                        tone = MarkdownTone.Answer,
-                        parsed = completedDocument,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                // 静态回答的文本块本身就是系统选择控件，不再套 Compose 选择容器。
+                StaticMarkdown(
+                    content = message.content,
+                    tone = MarkdownTone.Answer,
+                    parsed = completedDocument,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             message.content.isNotBlank() -> {
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MiuixTheme.textStyles.body1.copy(
-                            lineHeight = 25.sp,
-                            lineHeightStyle = EditorialLineHeightStyle,
-                        ),
+                NativeSelectableMarkdownText(
+                    text = AnnotatedString(message.content),
+                    style = MiuixTheme.textStyles.body1.copy(
+                        lineHeight = 25.sp,
+                        lineHeightStyle = EditorialLineHeightStyle,
                         color = MiuixTheme.colorScheme.onSurface,
-                    )
-                }
+                    ),
+                    inlineMath = emptyList(),
+                    fallbackColor = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
