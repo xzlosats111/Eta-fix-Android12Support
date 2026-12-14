@@ -91,16 +91,12 @@ internal fun NativeSelectableMarkdownText(
             else -> (screenWidthDp.dp.roundToPx() - 56.dp.roundToPx()).coerceAtLeast(120.dp.roundToPx())
         }
     }
-    val textSizePx = with(density) {
-        if (style.fontSize != TextUnit.Unspecified) style.fontSize.toPx() else 16.sp.toPx()
-    }
-    val lineHeightPx: Int? = if (style.lineHeight != TextUnit.Unspecified) {
-        with(density) { style.lineHeight.toPx() }.roundToInt()
-    } else {
-        null
-    }
-    val letterSpacingEm = if (style.letterSpacing != TextUnit.Unspecified && textSizePx > 0f) {
-        with(density) { style.letterSpacing.toPx() } / textSizePx
+    val defaultTextSizePx = with(density) { 16.sp.toPx() }
+    val textSizePx = style.fontSize.toPxOrNull(density, defaultTextSizePx) ?: defaultTextSizePx
+    val lineHeightPx: Int? = style.lineHeight.toPxOrNull(density, textSizePx)?.roundToInt()
+    val letterSpacingPx = style.letterSpacing.toPxOrNull(density, textSizePx)
+    val letterSpacingEm = if (letterSpacingPx != null && textSizePx > 0f) {
+        letterSpacingPx / textSizePx
     } else {
         0f
     }
@@ -214,6 +210,18 @@ private fun resolveNativeTypeface(
 
 private val NativeSpanFlags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
 
+/**
+ * 把 TextUnit 换算为像素。Compose 的 `Density.toPx()` 只接受 sp，对 em 调用会抛出
+ * "Only Sp can convert to Px"（行内代码的 0.87.em 即如此），所以这里分开处理：
+ * sp 按密度换算，em 相对于 [basePx]（所在段落的字号），其余或未指定返回 null。
+ */
+private fun TextUnit.toPxOrNull(density: Density, basePx: Float): Float? = when {
+    this == TextUnit.Unspecified -> null
+    isSp -> with(density) { this@toPxOrNull.toPx() }
+    isEm -> value * basePx
+    else -> null
+}
+
 /** 把 Compose 富文本翻译为原生 Spannable；文本内容与偏移保持不变，因此行内公式区间可直接复用。 */
 private fun buildNativeMarkdownText(
     text: AnnotatedString,
@@ -232,7 +240,7 @@ private fun buildNativeMarkdownText(
     onLinkClick: (String) -> Unit,
 ): SpannableStringBuilder {
     val builder = SpannableStringBuilder(text.text)
-    val styler = NativeSpanStyler(density, resolver, baseFamily, baseWeight, baseFontStyle)
+    val styler = NativeSpanStyler(density, resolver, baseFamily, baseWeight, baseFontStyle, textSizePx)
     for (range in text.spanStyles) {
         styler.applyTo(builder, range.start, range.end, range.item)
     }
@@ -298,6 +306,7 @@ private class NativeSpanStyler(
     private val baseFamily: FontFamily?,
     private val baseWeight: FontWeight,
     private val baseFontStyle: FontStyle,
+    private val baseSizePx: Float,
 ) {
     fun applyTo(builder: SpannableStringBuilder, start: Int, end: Int, style: SpanStyle) {
         if (start >= end) return
@@ -315,8 +324,7 @@ private class NativeSpanStyler(
                 builder.setSpan(UnderlineSpan(), start, end, NativeSpanFlags)
             }
         }
-        if (style.fontSize != TextUnit.Unspecified) {
-            val sizePx = with(density) { style.fontSize.toPx() }
+        style.fontSize.toPxOrNull(density, baseSizePx)?.let { sizePx ->
             builder.setSpan(AbsoluteSizeSpan(sizePx.roundToInt(), false), start, end, NativeSpanFlags)
         }
         if (style.fontFamily != null || style.fontWeight != null || style.fontStyle != null) {
