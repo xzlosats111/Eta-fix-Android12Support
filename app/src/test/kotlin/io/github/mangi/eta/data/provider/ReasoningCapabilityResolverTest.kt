@@ -161,15 +161,7 @@ class ReasoningCapabilityResolverTest {
         // 兜底档案，只有 Default 可选、请求保持裸身，不注入 effort/adaptive。
         assertEquals(
             listOf(ReasoningEffort.DEFAULT),
-            ReasoningCapabilityResolver.resolve(
-                sourceType = ProviderSourceTypes.ANTHROPIC,
-                model = Model(
-                    id = "legacy",
-                    modelId = "claude-opus-4-5",
-                    displayName = "claude-opus-4-5",
-                    reasoning = true,
-                ),
-            ).selectableEfforts,
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-4-5").selectableEfforts,
         )
     }
 
