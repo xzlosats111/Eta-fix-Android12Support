@@ -1290,12 +1290,15 @@ internal fun ThinkingRow(
                         )
                     }
                 } else {
-                    StaticMarkdown(
-                        content = message.content,
-                        tone = MarkdownTone.Thinking,
-                        parsed = completedDocument,
-                        modifier = contentModifier,
-                    )
+                    // 思考块同样接入系统文本选择：结束后与输出正文一致，可长按取词、复制、全选。
+                    SelectionContainer {
+                        StaticMarkdown(
+                            content = message.content,
+                            tone = MarkdownTone.Thinking,
+                            parsed = completedDocument,
+                            modifier = contentModifier,
+                        )
+                    }
                 }
             }
         }
