@@ -157,8 +157,10 @@ class ReasoningCapabilityResolverTest {
             resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-5-5").selectableEfforts,
             resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-5-5-20261101").selectableEfforts,
         )
-        // 4.5 及更早模型不走 effort 档位（budget_tokens 时代），保持无档案。
-        assertNull(
+        // 4.5 及更早模型不走 effort 档位（budget_tokens 时代）：落入 reasoning=true 的
+        // 兜底档案，只有 Default 可选、请求保持裸身，不注入 effort/adaptive。
+        assertEquals(
+            listOf(ReasoningEffort.DEFAULT),
             ReasoningCapabilityResolver.resolve(
                 sourceType = ProviderSourceTypes.ANTHROPIC,
                 model = Model(
@@ -167,7 +169,7 @@ class ReasoningCapabilityResolverTest {
                     displayName = "claude-opus-4-5",
                     reasoning = true,
                 ),
-            ),
+            ).selectableEfforts,
         )
     }
 
