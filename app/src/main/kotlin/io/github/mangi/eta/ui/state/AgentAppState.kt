@@ -404,7 +404,9 @@ internal class AgentAppState(
     }
 
     private fun AgentChatHomeUiState.withCurrentReasoningCapabilities(): AgentChatHomeUiState {
-        val normalized = currentReasoningCapabilities?.normalize(reasoningEffort) ?: ReasoningEffort.OFF
+        // 无能力档案（目录未收录、网关未声明）≠ 关闭思考：保留用户手选档位原样下发，
+        // 折叠成 OFF 会让请求变成 thinking disabled，档位选择整条链路失效。
+        val normalized = currentReasoningCapabilities?.normalize(reasoningEffort) ?: reasoningEffort
         return copy(
             thinkingEnabled = normalized.enablesReasoning,
             reasoningEffort = normalized,
@@ -2100,7 +2102,9 @@ internal class AgentAppState(
         // 发送即绑定：会话记住本轮实际使用的模型，回落到默认模型时也随之更新。
         val runModelId = state.effectiveModelId
         val runReasoningEffort = providers.enabledModel(runModelId)?.let { (provider, model) ->
-            RuntimeConfigRepository.reasoningCapabilities(provider, model)?.normalize(reasoningEffort)
+            // 无能力档案时保留手选档位（同 withCurrentReasoningCapabilities），不要折叠成 OFF。
+            val capabilities = RuntimeConfigRepository.reasoningCapabilities(provider, model)
+            capabilities?.normalize(reasoningEffort) ?: reasoningEffort
         } ?: ReasoningEffort.OFF
 
         updateConversation(

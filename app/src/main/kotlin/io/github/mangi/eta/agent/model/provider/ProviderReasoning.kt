@@ -84,7 +84,24 @@ internal object ProviderReasoning {
         config: AgentModelClient.ModelConfig,
     ) {
         val effort = validatedEffort(config)
-        if (effort == ReasoningEffort.DEFAULT) return
+        if (effort == ReasoningEffort.DEFAULT) {
+            // Claude Code 的每个请求都显式携带 effort；这里对已知默认档位的模型同样显式下发，
+            // 中转/网关（如 new-api 日志按 output_config.effort 记录档位）才能读到确定值，
+            // 否则整条链路各自套默认档位，表现为"设置任何等级都不生效"。
+            // 官方文档：显式设置模型默认档位等价于省略该字段，不会破坏提示缓存；
+            // 未知默认档位的模型保持省略，避免不支持 effort 的旧模型收到该字段报 400。
+            val defaultEffort = config.reasoningCapabilities?.defaultEffort
+            if (defaultEffort != null && defaultEffort != ReasoningEffort.OFF &&
+                defaultEffort != ReasoningEffort.DEFAULT
+            ) {
+                val outputConfig = request.optJSONObject("output_config") ?: JSONObject()
+                if (!outputConfig.has("effort")) {
+                    outputConfig.put("effort", defaultEffort.wireValue)
+                    request.put("output_config", outputConfig)
+                }
+            }
+            return
+        }
         if (effort == ReasoningEffort.OFF) {
             request.put("thinking", JSONObject().put("type", "disabled"))
             request.optJSONObject("output_config")?.let { outputConfig ->

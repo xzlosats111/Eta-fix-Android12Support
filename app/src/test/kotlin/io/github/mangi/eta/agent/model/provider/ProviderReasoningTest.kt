@@ -208,6 +208,55 @@ class ProviderReasoningTest {
     }
 
     @Test
+    fun anthropicDefaultSendsExplicitModelDefaultEffortForRelayVisibility() {
+        // 与 Claude Code 一致：默认档也显式携带 effort，网关日志（output_config.effort）
+        // 才能读到确定档位；官方文档确认显式默认档等价于省略、不破坏缓存。
+        val request = JSONObject()
+        ProviderReasoning.applyAnthropicRequest(
+            request,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT).copy(
+                reasoningCapabilities = ModelReasoningCapabilities(
+                    supportedEfforts = listOf(
+                        ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH,
+                        ReasoningEffort.XHIGH, ReasoningEffort.MAX,
+                    ),
+                    defaultEffort = ReasoningEffort.HIGH,
+                    mandatory = true,
+                ),
+            ),
+        )
+        assertFalse(request.has("thinking"))
+        assertEquals("high", request.getJSONObject("output_config").getString("effort"))
+    }
+
+    @Test
+    fun anthropicDefaultKeepsCustomEffortAndLeavesUnknownModelsBare() {
+        // 自定义请求体已带 effort 时不覆盖；未知默认档位的模型保持省略，避免旧模型报 400。
+        val customized = JSONObject().put(
+            "output_config",
+            JSONObject().put("effort", "medium"),
+        )
+        ProviderReasoning.applyAnthropicRequest(
+            customized,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT).copy(
+                reasoningCapabilities = ModelReasoningCapabilities(
+                    supportedEfforts = listOf(ReasoningEffort.HIGH),
+                    defaultEffort = ReasoningEffort.HIGH,
+                ),
+            ),
+        )
+        assertEquals("medium", customized.getJSONObject("output_config").getString("effort"))
+
+        val bare = JSONObject()
+        ProviderReasoning.applyAnthropicRequest(
+            bare,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT),
+        )
+        assertFalse(bare.has("output_config"))
+        assertFalse(bare.has("thinking"))
+    }
+
+    @Test
     fun deepSeekWritesThinkingTypeAndExactEffort() {
         val request = JSONObject()
 

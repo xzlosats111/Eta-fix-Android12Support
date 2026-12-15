@@ -72,22 +72,63 @@ internal object ReasoningCapabilityResolver {
 
             ProviderSourceTypes.GEMINI -> GeminiModelCapabilities.reasoningCapabilities(model)
 
-            ProviderSourceTypes.ANTHROPIC -> when (model) {
-                "claude-fable-5", "claude-fable-5-1" ->
+            ProviderSourceTypes.ANTHROPIC -> when {
+                // 名单对齐 Anthropic 官方 effort 支持表；用前缀匹配覆盖带日期后缀的别名
+                // 与网关别名，策略与 Claude Code 一致（未识别的当前系别名按当前模型处理）。
+                // Fable / Mythos / Opus 5.5 / Sonnet 5.5 自适应思考常开，不能关闭 → mandatory。
+                model.startsWith("claude-fable-5") || model.startsWith("claude-mythos-5") ->
                     capabilities(
                         lowToMax,
                         mandatory = true,
                         defaultEffort = ReasoningEffort.HIGH,
                     )
-                "claude-opus-5-5" ->
+                model.startsWith("claude-mythos-preview") ->
+                    capabilities(
+                        listOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.MAX),
+                        mandatory = true,
+                        defaultEffort = ReasoningEffort.HIGH,
+                    )
+                model.startsWith("claude-opus-5-5") ->
                     capabilities(
                         lowToMax,
                         mandatory = true,
                         defaultEffort = ReasoningEffort.MEDIUM,
                     )
-                "claude-opus-4-8", "claude-sonnet-5" ->
+                // Sonnet 5.5 的最低档是 between_tools，请求体无法表达为“关闭” → mandatory。
+                model.startsWith("claude-sonnet-5-5") ->
                     capabilities(
                         lowToMax,
+                        mandatory = true,
+                        defaultEffort = ReasoningEffort.HIGH,
+                    )
+                model.startsWith("claude-opus-5") ->
+                    capabilities(
+                        lowToMax,
+                        canDisable = true,
+                        defaultEffort = ReasoningEffort.HIGH,
+                    )
+                model.startsWith("claude-haiku-5") ->
+                    capabilities(
+                        lowToMax,
+                        canDisable = true,
+                        defaultEffort = ReasoningEffort.MEDIUM,
+                    )
+                model.startsWith("claude-sonnet-5") ->
+                    capabilities(
+                        lowToMax,
+                        canDisable = true,
+                        defaultEffort = ReasoningEffort.HIGH,
+                    )
+                model.startsWith("claude-opus-4-8") || model.startsWith("claude-opus-4-7") ->
+                    capabilities(
+                        lowToMax,
+                        canDisable = true,
+                        defaultEffort = ReasoningEffort.HIGH,
+                    )
+                // 4.6 系不支持 xhigh，但接受 manual thinking 与 effort。
+                model.startsWith("claude-opus-4-6") || model.startsWith("claude-sonnet-4-6") ->
+                    capabilities(
+                        listOf(ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH, ReasoningEffort.MAX),
                         canDisable = true,
                         defaultEffort = ReasoningEffort.HIGH,
                     )

@@ -40,6 +40,8 @@ jobs:
             :app:testDebugUnitTest \
             --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
             --tests io.github.mangi.eta.agent.model.provider.AgentModelRetryTest \
+            --tests io.github.mangi.eta.agent.model.provider.ProviderReasoningTest \
+            --tests io.github.mangi.eta.data.provider.ReasoningCapabilityResolverTest \
             --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest.emptyLengthResponseRetriesAndCanRecoverWithoutReplayingTools \
             --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest.emptyModelResponseIsRetriedBeforeFailingTheRun \
             --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
