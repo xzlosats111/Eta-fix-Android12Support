@@ -5,6 +5,7 @@ import io.github.mangi.eta.agent.runtime.AgentRunController
 
 /** 重试只包围模型请求；完整响应返回前不提交历史或执行本地工具。 */
 internal class AgentModelRetry(
+    private val maxRetries: Int = MAX_RETRIES,
     private val waitBeforeRetry: (AgentRunController, Long) -> Unit = { controller, delay ->
         controller.awaitRetryDelay(delay)
     },
@@ -25,11 +26,13 @@ internal class AgentModelRetry(
         var retries = 0
         while (true) {
             controller.throwIfCancelled()
-            onEvent(AgentEvent.RoundStarted(round, request.messages.length()))
+            onEvent(AgentEvent.RoundStarted(round, request.messages.size))
+            var hostedToolStarted = false
             var callbackFailed = false
             try {
                 val response = provider.complete(request, controller) { event ->
                     try {
+                        if (event is ProviderEvent.HostedToolStarted) hostedToolStarted = true
                         onProviderEvent(round, event)
                     } catch (failure: Exception) {
                         callbackFailed = true
@@ -42,21 +45,31 @@ internal class AgentModelRetry(
                 controller.throwIfCancelled()
                 if (callbackFailed || Thread.currentThread().isInterrupted) throw failure
                 val classified = AgentModelFailure.transport(failure) ?: throw failure
+                if (hostedToolStarted) {
+                    throw AgentModelFailure(
+                        classified.code,
+                        false,
+                        classified.message.orEmpty(),
+                        classified,
+                    )
+                }
                 if (!classified.retryable) throw classified
-                if (retries == MAX_RETRIES) {
+                val retryLimit = maxRetries.coerceAtLeast(0)
+                if (retries == retryLimit) {
+                    if (retryLimit == 0) throw classified
                     throw AgentModelFailure(
                         classified.code, false,
-                        "${classified.message} 已重试 $MAX_RETRIES 次仍未恢复，已保留此前完成的工具结果。",
+                        "${classified.message} 已重试 $retryLimit 次仍未恢复，已保留此前完成的工具结果。",
                         classified,
                     )
                 }
                 retries += 1
-                val delayMs = BASE_DELAY_MS shl (retries.coerceAtMost(EXPONENTIAL_RETRIES) - 1)
+                val delayMs = minOf(BASE_DELAY_MS shl (retries - 1), MAX_DELAY_MS)
                 onEvent(
                     AgentEvent.ModelRetryScheduled(
                         round = round,
                         attempt = retries,
-                        maxAttempts = MAX_RETRIES,
+                        maxAttempts = retryLimit,
                         delayMs = delayMs.toInt(),
                         reasonCode = classified.code,
                         diagnostic = classified.message.orEmpty().take(MAX_RETRY_DIAGNOSTIC_CHARS),
@@ -72,9 +85,9 @@ internal class AgentModelRetry(
     }
 
     companion object {
-        private const val MAX_RETRIES = 100
+        internal const val MAX_RETRIES = 8
         private const val MAX_RETRY_DIAGNOSTIC_CHARS = 360
         private const val BASE_DELAY_MS = 2_000L
-        private const val EXPONENTIAL_RETRIES = 3
+        private const val MAX_DELAY_MS = 30_000L
     }
 }
