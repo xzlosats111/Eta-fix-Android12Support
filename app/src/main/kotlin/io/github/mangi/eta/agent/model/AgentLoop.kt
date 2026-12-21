@@ -583,10 +583,10 @@ internal class AgentLoop(
         }
     }
 
-    private fun responseDiagnostics(message: JSONObject): String = JSONObject().apply {
-        message.optString("finish_reason").takeIf(String::isNotBlank)?.let { put("finish_reason", it) }
-        message.optJSONObject("usage")?.let { put("usage", it) }
-        message.optJSONObject("stop_details")?.let { put("stop_details", it) }
+    private fun responseDiagnostics(message: AgentMessage.Assistant): String = JSONObject().apply {
+        message.rawStopReason.takeIf(String::isNotBlank)?.let { put("finish_reason", it) }
+        put("stop_reason", message.stopReason.name)
+        message.refusalExplanation?.takeIf(String::isNotBlank)?.let { put("refusal_explanation", it) }
     }.takeIf { it.length() > 0 }?.toString().orEmpty()
 
     private fun appendPendingSteeringMessage(): Boolean {
