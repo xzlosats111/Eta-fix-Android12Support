@@ -2,6 +2,7 @@ package io.github.mangi.eta.ui.screens.providers
 
 import androidx.compose.runtime.saveable.SaverScope
 import io.github.mangi.eta.R
+import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.OpenAiCompatibleProviderSetting
@@ -10,6 +11,7 @@ import io.github.mangi.eta.data.model.ProviderAuthModes
 import io.github.mangi.eta.data.model.ProviderSourceTypes
 import io.github.mangi.eta.data.provider.BuiltinProviders
 import io.github.mangi.eta.data.provider.ProviderConnectionProfile
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -19,6 +21,7 @@ class ProviderComponentsTest {
     fun providerDraftSaverPreservesUnsavedConfiguration() {
         val draft = ProviderConfigDraft(
             headers = listOf(ProviderHeaderDraft(header = io.github.mangi.eta.data.model.CustomHeader("User-Agent", "test-client"))),
+            customBody = listOf(CustomBodyDraft(key = " max_tokens ", rawValue = "32768")),
             name = "临时提供商",
             baseUrl = "https://api.example.com/v1",
             apiKey = "temporary-key",
@@ -35,6 +38,11 @@ class ProviderComponentsTest {
         }
 
         assertEquals(draft, ProviderConfigDraftSaver.restore(requireNotNull(saved)))
+        val provider = requireNotNull(BuiltinProviders.providerById(BuiltinProviders.ANTHROPIC_ID))
+        assertEquals(
+            listOf(CustomBody("max_tokens", JsonPrimitive(32768))),
+            draft.toProvider(provider).customBody,
+        )
     }
 
     @Test

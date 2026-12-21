@@ -71,6 +71,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.auth.ProviderAuthException
+import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.GeminiProviderSetting
 import io.github.mangi.eta.data.model.Model
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
@@ -524,6 +525,7 @@ internal fun ProviderModelsTab(
             show = editingModel != null,
             nativeGemini = provider is GeminiProviderSetting,
             vertexGemini = (provider as? GeminiProviderSetting)?.isVertexAi == true,
+            providerCustomBody = provider.customBody,
             model = activeEditingModel,
             isNew = isCreatingModel,
             isSaving = isMutatingModel,
@@ -859,6 +861,7 @@ private fun ModelEditDialog(
     show: Boolean,
     nativeGemini: Boolean,
     vertexGemini: Boolean,
+    providerCustomBody: List<CustomBody>,
     model: Model,
     isNew: Boolean,
     isSaving: Boolean,
@@ -903,6 +906,12 @@ private fun ModelEditDialog(
                 .orEmpty() + ReasoningEffort.DEFAULT
         )
     }
+    var customBodyDrafts by remember(model.id, isNew, providerCustomBody) {
+        mutableStateOf(buildModelCustomBodyDrafts(providerCustomBody, model.customBody))
+    }
+    val customBodyError = remember(customBodyDrafts) {
+        validateCustomBodyDrafts(customBodyDrafts)
+    }
     val contextError = contextWindowInputError(contextWindowOverrideTextState.text.toString())
 
     fun resetAutomaticReasoning() {
@@ -941,6 +950,7 @@ private fun ModelEditDialog(
         } else {
             null
         },
+        customBody = resolveModelCustomBodyOverrides(providerCustomBody, customBodyDrafts),
     )
 
     val dialogTitle = stringResource(if (isNew) R.string.page_add_model_532a64 else R.string.page_edit_model_29e31e)
@@ -952,7 +962,8 @@ private fun ModelEditDialog(
         displayNameState.text.isNotBlank() &&
         modelIdState.text.isNotBlank() &&
         modelIdError == null &&
-        contextError == null
+        contextError == null &&
+        customBodyError == null
     val contextValue = contextWindowOverrideTextState.text.toString().toIntOrNull()
     val thinkingTitle = stringResource(
         if (nativeGemini) R.string.provider_i18n_gemini_thinking_levels else R.string.ui_support_thinking_5b9e4c,
@@ -1114,6 +1125,14 @@ private fun ModelEditDialog(
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                ModelCustomBodySection(
+                    providerDefaults = providerCustomBody,
+                    entries = customBodyDrafts,
+                    onEntriesChange = { customBodyDrafts = it },
+                    enabled = !isSaving,
+                    validationError = customBodyError,
                 )
                 (modelIdError ?: error)?.let { message ->
                     Text(

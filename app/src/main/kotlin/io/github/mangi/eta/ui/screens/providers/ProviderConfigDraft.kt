@@ -7,6 +7,7 @@ import io.github.mangi.eta.agent.model.provider.ProviderUrls
 import io.github.mangi.eta.data.model.GeminiEndpointMode
 import io.github.mangi.eta.data.model.GeminiProviderSetting
 import io.github.mangi.eta.data.model.AnthropicProviderSetting
+import io.github.mangi.eta.data.model.CustomBody
 import io.github.mangi.eta.data.model.CustomHeader
 import io.github.mangi.eta.data.model.CustomProviderSetting
 import io.github.mangi.eta.data.model.OpenAiCompatibleProviderSetting
@@ -34,6 +35,7 @@ internal data class ProviderConfigDraft(
     val hostedWebSearchEnabled: Boolean,
     val anthropicVersion: String,
     val headers: List<ProviderHeaderDraft> = emptyList(),
+    val customBody: List<CustomBodyDraft> = emptyList(),
     val authMode: String = ProviderAuthModes.API_KEY,
     val vertexProject: String = "",
     val vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
@@ -43,6 +45,12 @@ internal data class ProviderConfigDraft(
             val profile = ProviderConnectionProfile.forAuthMode(provider.authMode)
             return ProviderConfigDraft(
                 headers = provider.customHeaders.map { ProviderHeaderDraft(header = it) },
+                customBody = provider.customBody.map { entry ->
+                    CustomBodyDraft(
+                        key = entry.key,
+                        rawValue = CustomBodyValueCodec.format(entry.value),
+                    )
+                },
                 name = provider.name,
                 baseUrl = profile?.baseUrl ?: provider.baseUrl,
                 apiKey = provider.apiKey,
@@ -71,6 +79,7 @@ internal val ProviderConfigDraftSaver = mapSaver(
     save = { draft ->
         mapOf(
             "headers" to ArrayList(draft.headers.flatMap { listOf(it.id, it.header.name, it.header.value) }),
+            "customBody" to ArrayList(draft.customBody.flatMap { listOf(it.id, it.key, it.rawValue) }),
             "name" to draft.name,
             "baseUrl" to draft.baseUrl,
             "apiKey" to draft.apiKey,
@@ -88,6 +97,9 @@ internal val ProviderConfigDraftSaver = mapSaver(
         ProviderConfigDraft(
             headers = (state["headers"] as? List<*>)?.chunked(3)?.map {
                 ProviderHeaderDraft(it[0] as String, CustomHeader(it[1] as String, it[2] as String))
+            }.orEmpty(),
+            customBody = (state["customBody"] as? List<*>)?.chunked(3)?.map {
+                CustomBodyDraft(id = it[0] as String, key = it[1] as String, rawValue = it[2] as String)
             }.orEmpty(),
             name = state.getValue("name") as String,
             baseUrl = state.getValue("baseUrl") as String,
@@ -117,6 +129,7 @@ internal fun buildUpdatedProvider(
     hostedWebSearchEnabled: Boolean,
     anthropicVersion: String,
     customHeaders: List<CustomHeader>,
+    customBody: List<CustomBody> = source.customBody,
     authMode: String = source.authMode,
     vertexProject: String = "",
     vertexLocation: String = GeminiProviderSetting.DEFAULT_VERTEX_LOCATION,
@@ -126,6 +139,7 @@ internal fun buildUpdatedProvider(
     return when (source) {
         is OpenAiCompatibleProviderSetting -> source.copy(
             customHeaders = customHeaders.map { it.copy(name = it.name.trim()) },
+            customBody = customBody,
             name = name.trim(),
             baseUrl = profile?.baseUrl ?: baseUrl.trim(),
             apiKey = apiKey.trim(),
@@ -137,6 +151,7 @@ internal fun buildUpdatedProvider(
         )
         is CustomProviderSetting -> source.copy(
             customHeaders = customHeaders.map { it.copy(name = it.name.trim()) },
+            customBody = customBody,
             name = name.trim(),
             baseUrl = profile?.baseUrl ?: baseUrl.trim(),
             apiKey = apiKey.trim(),
@@ -148,6 +163,7 @@ internal fun buildUpdatedProvider(
         )
         is GeminiProviderSetting -> source.copy(
             customHeaders = customHeaders.map { it.copy(name = it.name.trim()) },
+            customBody = customBody,
             name = name.trim(),
             baseUrl = baseUrl.trim(),
             apiKey = apiKey.trim(),
@@ -160,6 +176,7 @@ internal fun buildUpdatedProvider(
         )
         is AnthropicProviderSetting -> source.copy(
             customHeaders = customHeaders.map { it.copy(name = it.name.trim()) },
+            customBody = customBody,
             name = name.trim(),
             baseUrl = baseUrl.trim(),
             apiKey = apiKey.trim(),
@@ -181,6 +198,7 @@ internal fun ProviderConfigDraft.toProvider(source: ProviderSetting): ProviderSe
     hostedWebSearchEnabled = hostedWebSearchEnabled,
     anthropicVersion = anthropicVersion,
     customHeaders = headers.map { it.header },
+    customBody = toCustomBodyList(customBody),
     authMode = authMode,
     vertexProject = vertexProject,
     vertexLocation = vertexLocation,
@@ -257,5 +275,8 @@ internal fun validateProviderDraft(context: android.content.Context, draft: Prov
             return failure.message ?: context.getString(R.string.provider_i18n_vertex_config_invalid)
         }
     }
-    return CustomHeaderFilter.validationError(draft.headers.map { it.header })
+    CustomHeaderFilter.validationError(draft.headers.map { it.header })?.let { return it }
+    return validateCustomBodyDrafts(draft.customBody)?.let { error ->
+        formatCustomBodyValidationError(context, error)
+    }
 }

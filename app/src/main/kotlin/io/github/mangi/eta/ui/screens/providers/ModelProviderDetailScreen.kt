@@ -283,6 +283,7 @@ private fun ProviderConfigTab(
 ) {
     val context = LocalContext.current
     var headersExpanded by rememberSaveable { mutableStateOf(false) }
+    var customBodyExpanded by rememberSaveable { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -443,6 +444,13 @@ private fun ProviderConfigTab(
             expanded = headersExpanded,
             onExpandedChange = { headersExpanded = it },
             onHeadersChange = { onDraftChange(draft.copy(headers = it)) },
+        )
+
+        providerCustomBodyEditor(
+            entries = draft.customBody,
+            expanded = customBodyExpanded,
+            onExpandedChange = { customBodyExpanded = it },
+            onEntriesChange = { onDraftChange(draft.copy(customBody = it)) },
         )
 
         item(key = "preferences_and_prompt") {
