@@ -65,9 +65,25 @@ internal object VirtualDisplayController {
     private var lastUiFrameAtElapsedMs: Long = 0L
     private val mutedPackages = linkedSetOf<String>()
 
+    private val legacyVirtualDisplayApiAvailable: Boolean by lazy {
+        runCatching {
+            HiddenApiBypass.addHiddenApiExemptions("Landroid/hardware/display/")
+            val dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal")
+            dmgClass.methods.any { method ->
+                method.name == "createVirtualDisplay" &&
+                    method.parameterCount >= 3 &&
+                    method.parameterTypes[0] == Context::class.java &&
+                    method.parameterTypes[2] == VirtualDisplayConfig::class.java
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun supportsTrustedVirtualDisplay(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            legacyVirtualDisplayApiAvailable
+
     fun isBackendAvailable(rootAvailable: Boolean, lsposedAvailable: Boolean): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            (rootAvailable || lsposedAvailable)
+        (rootAvailable || lsposedAvailable) && supportsTrustedVirtualDisplay()
 
     fun setStageExpanded(expanded: Boolean) {
         highFrequencyPreview = expanded
@@ -93,8 +109,8 @@ internal object VirtualDisplayController {
         context: Context,
         rootAvailable: () -> Boolean = { RootAccess.isGranted },
     ): Int? {
-        // VirtualDisplayConfig-based trusted displays require the Android 14+ platform APIs.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        // Probe Android 14+ public API or dynamically loaded DisplayManagerGlobal API on Android 12/13.
+        if (!supportsTrustedVirtualDisplay()) return null
 
         val appContext = context.applicationContext
         val manager = appContext.getSystemService(DisplayManager::class.java) ?: return null
@@ -670,7 +686,30 @@ internal object VirtualDisplayController {
             .setSurface(surface)
             .setFlags(CanvasRoutingPolicy.TRUSTED_INTERACTIVE_FLAGS)
             .build()
-        dm.createVirtualDisplay(config)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            dm.createVirtualDisplay(config)
+        } else {
+            createVirtualDisplayViaGlobal(appContext, config)
+        }
+    }.getOrNull()
+
+    private fun createVirtualDisplayViaGlobal(
+        appContext: Context,
+        config: VirtualDisplayConfig,
+    ): VirtualDisplay? = runCatching {
+        val dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val dmg = dmgClass.getMethod("getInstance").invoke(null) ?: return@runCatching null
+        val createMethod = dmgClass.methods.firstOrNull { method ->
+            method.name == "createVirtualDisplay" &&
+                method.parameterCount >= 3 &&
+                method.parameterTypes[0] == Context::class.java &&
+                method.parameterTypes[2] == VirtualDisplayConfig::class.java
+        } ?: return@runCatching null
+        val args = arrayOfNulls<Any?>(createMethod.parameterCount)
+        args[0] = appContext
+        args[1] = null // MediaProjection
+        args[2] = config
+        createMethod.invoke(dmg, *args) as? VirtualDisplay
     }.getOrNull()
 
     private fun moveVirtualTaskToMainDisplay(

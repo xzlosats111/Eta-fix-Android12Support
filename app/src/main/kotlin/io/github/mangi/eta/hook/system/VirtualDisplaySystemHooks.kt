@@ -2,6 +2,7 @@ package io.github.mangi.eta.hook.system
 
 import android.hardware.display.VirtualDisplayConfig
 import android.os.Binder
+import android.os.Build
 import android.view.Display
 import io.github.libxposed.api.XposedModule
 import io.github.mangi.eta.agent.virtualdisplay.CanvasRoutingPolicy
@@ -200,7 +201,9 @@ internal object VirtualDisplaySystemHooks {
             ).apply {
                 config.surface?.let(::setSurface)
                 setFlags(config.flags or CanvasRoutingPolicy.TRUSTED_INTERACTIVE_FLAGS)
-                if (config.requestedRefreshRate > 0f) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    config.requestedRefreshRate > 0f
+                ) {
                     setRequestedRefreshRate(config.requestedRefreshRate)
                 }
             }.build()

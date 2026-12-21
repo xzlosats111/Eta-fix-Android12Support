@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.virtualdisplay
 
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
@@ -380,9 +381,11 @@ internal object VirtualDisplayCommandMain {
             args[1] = null // MediaProjection
             args[2] = config
             createMethod.invoke(dmg, *args) as? android.hardware.display.VirtualDisplay
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val dm = systemContext.getSystemService(android.hardware.display.DisplayManager::class.java)
             dm?.createVirtualDisplay(config)
+        } else {
+            null
         }
     }.getOrNull()
 
