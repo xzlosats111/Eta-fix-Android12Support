@@ -329,7 +329,7 @@ class GeminiInteractionsTest {
         val events = mutableListOf<ProviderEvent>()
         val partial = start(0, """{"type":"model_output","content":[{"type":"text","text":"半段"}]}""") + stop(0)
         val failure = assertFailure("MODEL_OUTPUT_LIMIT", partial + complete("incomplete"), events)
-        assertTrue(failure.retryable)
+        assertFalse(failure.retryable)
         assertEquals("半段", events.filterIsInstance<ProviderEvent.BlockEnd>().single().content)
         assertFalse(events.any { it is ProviderEvent.Completed })
         val call = start(0, """{"type":"function_call","id":"a","name":"lookup","arguments":{}}""")
