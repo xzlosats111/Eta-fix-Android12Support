@@ -30,7 +30,7 @@ class AnthropicMessagesProviderTest {
         val cases = listOf(
             Triple("claude-fable-5-1", emptyList<CustomBody>(), 16_384),
             Triple("claude-opus-5-5", emptyList<CustomBody>(), 16_384),
-            Triple("claude-sonnet-5", emptyList<CustomBody>(), 4096),
+            Triple("claude-sonnet-5", emptyList<CustomBody>(), 10_240),
             Triple("claude-fable-5-1", listOf(CustomBody("max_tokens", JsonPrimitive(8192))), 8192),
         )
         cases.forEach { (model, customBody, expectedMaxTokens) ->

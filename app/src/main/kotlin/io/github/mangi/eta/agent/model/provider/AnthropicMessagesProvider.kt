@@ -13,7 +13,7 @@ import org.json.JSONObject
 import io.github.mangi.eta.agent.model.AgentConversationCodec
 
 internal object AnthropicMessagesProvider : AgentProviderClient {
-    private const val DEFAULT_MAX_TOKENS = 4096
+    private const val DEFAULT_MAX_TOKENS = 10_240
     private const val ADAPTIVE_MODEL_DEFAULT_MAX_TOKENS = 16_384
     private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     private val TOP_LEVEL_COMBINATORS = listOf("oneOf", "anyOf", "allOf")
