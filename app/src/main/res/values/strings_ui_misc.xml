@@ -274,4 +274,8 @@
   <string name="chat_sources_sheet_title">Sources (%1$d)</string>
   <string name="chat_sources_open_desc">Open in browser</string>
   <string name="chat_sources_open_failed">Unable to open link</string>
+  <string name="settings_search_hint">Search settings</string>
+  <string name="settings_search_results_count">Results (%1$d)</string>
+  <string name="settings_search_empty_title">No matching settings</string>
+  <string name="settings_search_empty_summary">Try another keyword, such as model, theme, backup, or max_tokens.</string>
 </resources>

@@ -264,4 +264,8 @@
   <string name="chat_sources_sheet_title">参考来源 (%1$d)</string>
   <string name="chat_sources_open_desc">在浏览器中打开</string>
   <string name="chat_sources_open_failed">无法打开该链接</string>
+  <string name="settings_search_hint">搜索设置项</string>
+  <string name="settings_search_results_count">搜索结果 (%1$d)</string>
+  <string name="settings_search_empty_title">未找到匹配的设置项</string>
+  <string name="settings_search_empty_summary">试试其他关键词，例如 模型、主题、备份 或 max_tokens。</string>
 </resources>
