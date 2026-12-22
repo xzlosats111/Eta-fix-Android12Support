@@ -4,9 +4,12 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
+import io.github.mangi.eta.agent.mcp.server.McpServerHostSettingsRepository
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AppStrings
 import java.util.concurrent.CopyOnWriteArraySet
@@ -29,13 +32,34 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
 
     override fun onCreate() {
         super.onCreate()
+        configureComposeTextSelection()
         AppStrings.init(this)
         Prefs.initLocal(this)
         if (!AppProcessPolicy.shouldInitializeFullRuntime(Application.getProcessName(), packageName)) {
             return
         }
         container = AppContainer(this).also(AppContainer::initialize)
+        McpServerHostSettingsRepository.init(this)
         XposedServiceHelper.registerListener(this)
+    }
+
+    /**
+     * 文本选择统一回退到经典系统浮动工具条。
+     *
+     * 本仓库随 miuix 间接依赖 Compose Foundation 1.13，该版本的文本选择默认走
+     * “新上下文菜单（ToolbarRequester）+ 智能选择（TextClassifier）”路径。在 HyperOS /
+     * ColorOS 等 ROM 上实测，静态文本（SelectionContainer）长按取词依赖 OEM 分类器，
+     * 分类结果可能把选区坍缩，浮动条只剩“全选”且点击无响应；输入框与输出走同一开关，
+     * 必须一起回退才能保证行为一致。
+     *
+     * 经典路径是进程内的 FloatingActionMode（复制/全选等回调直接命中本进程代码），
+     * 加上基于排版结果的取词，不经过分类器，在各 ROM 上长期稳定。必须在 Compose
+     * 装载前（Application onCreate 最前面）设置，官方文档明确不允许运行中切换。
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun configureComposeTextSelection() {
+        ComposeFoundationFlags.isNewContextMenuEnabled = false
+        ComposeFoundationFlags.isSmartSelectionEnabled = false
     }
 
     override fun onTrimMemory(level: Int) {

@@ -1,0 +1,175 @@
+name: Android Debug APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-debug-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up build environment
+        uses: ./.github/actions/setup-build
+
+      - name: Build APK and run focused regressions
+        env:
+          BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test_log="$RUNNER_TEMP/eta-gradle-tests.log"
+          build_log="$RUNNER_TEMP/eta-gradle-build-only.log"
+          log_file="$RUNNER_TEMP/eta-gradle-build.log"
+          set +e
+          ./gradlew --no-daemon --no-configuration-cache --console=plain --stacktrace \
+            "-Peta.buildMetadata=${BUILD_SHA::7}" \
+            :app:testDebugUnitTest \
+            --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeAndroid12BundleCompatTest \
+            --tests io.github.mangi.eta.agent.model.provider.AgentModelRetryTest \
+            --tests io.github.mangi.eta.agent.model.provider.ProviderReasoningTest \
+            --tests io.github.mangi.eta.agent.model.provider.AnthropicMessagesProviderTest \
+            --tests io.github.mangi.eta.data.provider.ReasoningCapabilityResolverTest \
+            --tests io.github.mangi.eta.ui.screens.providers.ProviderComponentsTest \
+            --tests io.github.mangi.eta.ui.screens.settings.SettingsSearchTest \
+            --tests io.github.mangi.eta.agent.model.AgentContextRecoveryTest.emptyLengthResponseIsNotReplayedEvenWhenInputIsNearWindow \
+            --tests io.github.mangi.eta.agent.model.AgentModelClientLoopTest.emptyModelResponseIsRetriedBeforeFailingTheRun \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.GeminiInteractionsTest.incompleteTextIsOutputLimitAndIncompleteCallsNeverExecute \
+            --tests io.github.mangi.eta.agent.model.provider.gemini.VertexGenerateContentTest.streamRequiresNaturalStopBeforeReturningTextOrToolCalls \
+            --tests io.github.mangi.eta.agent.model.AgentPromptBuilderTest \
+            --tests io.github.mangi.eta.agent.model.catalog.AgentToolCatalogTest \
+            --tests io.github.mangi.eta.agent.runtime.AgentRuntimePolicyTest \
+            --tests io.github.mangi.eta.agent.runtime.AgentRuntimeRequestConfigResolverTest \
+            --tests io.github.mangi.eta.agent.runtime.ipc.AgentRuntimeWireTest \
+            >"$test_log" 2>&1
+          test_status=$?
+          cat "$test_log"
+
+          # Run packaging independently so failed tests cannot prevent APK delivery.
+          ./gradlew --no-daemon --no-configuration-cache --console=plain --stacktrace \
+            "-Peta.buildMetadata=${BUILD_SHA::7}" :app:assembleDebug \
+            >"$build_log" 2>&1
+          build_status=$?
+          cat "$build_log"
+          cat "$test_log" "$build_log" >"$log_file"
+
+          status=0
+          if [[ $test_status -ne 0 || $build_status -ne 0 ]]; then
+            status=1
+            echo "::error title=Gradle test status::$test_status; assemble status::$build_status"
+            python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  label = f"{case.get('classname', '')}.{case.get('name', '')}"
+                  summary = f"{label}: {failure.get('message', '')}"
+                  summary = summary.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A").replace("::", "%3A%3A")
+                  print(f"::error title=Failed unit test::{summary}")
+                  if failure.text:
+                      print(failure.text[-8000:])
+          PY
+            daemon_log=$(find "$HOME/.gradle/daemon" -name 'daemon-*.out.log' -type f -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)
+            if [[ -n "$daemon_log" && -f "$daemon_log" ]]; then
+              printf '\n--- Gradle daemon log: %s ---\n' "$daemon_log" >>"$log_file"
+              tail -n 120 "$daemon_log" >>"$log_file"
+            fi
+            # Lead with the diagnostic before verbose annotations, which GitHub may truncate.
+            python3 - "$log_file" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          pattern = re.compile(r"exception|error|failed|failure|could not|unable|out of memory|no space|not found|unsupported|what went wrong|caused by", re.I)
+          matches = [line.strip() for line in lines if pattern.search(line)]
+          summary = " | ".join(matches[-30:] or lines[-80:])[-9000:]
+          summary = summary.replace("%", "%25").replace("::", "%3A%3A")
+          print(f"::error title=Gradle root-cause summary::{summary}")
+          PY
+            while IFS= read -r line; do
+              line="${line//%/%25}"
+              line="${line//$'\r'/%0D}"
+              line="${line//::/%3A%3A}"
+              echo "::error title=Gradle output::$line"
+            done < <(tail -n 120 "$log_file")
+            # Put root-cause summaries last so GitHub retains them when it truncates annotations.
+            while IFS= read -r line; do
+              line="${line//%/%25}"
+              line="${line//$'\r'/%0D}"
+              line="${line//::/%3A%3A}"
+              echo "::error title=Build root cause::$line"
+            done < <(grep -E '(^e: |^FAILURE:|What went wrong:|^> |Caused by:|error:)' "$log_file" | tail -n 30)
+            python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is not None:
+                      summary = f"{case.get('classname', '')}.{case.get('name', '')}: {failure.get('message', '')}"
+                      summary = summary.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A").replace("::", "%3A%3A")
+                      print(f"::error title=Failed test root cause::{summary}")
+          PY
+            python3 - "$log_file" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          pattern = re.compile(r"exception|error|failed|failure|could not|unable|out of memory|no space|not found|unsupported|what went wrong|caused by", re.I)
+          matches = [line.strip() for line in lines if pattern.search(line)]
+          summary = " | ".join(matches[-30:] or lines[-80:])
+          summary = summary[-9000:].replace("%", "%25").replace("::", "%3A%3A")
+          print(f"::error title=Gradle root-cause summary::{summary}")
+          PY
+          fi
+          exit "$status"
+
+      - name: Upload Gradle failure log
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Eta-gradle-failure-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/eta-gradle-build.log
+            app/build/test-results/testDebugUnitTest/*.xml
+            ~/.gradle/daemon/*/daemon-*.out.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload Debug APK
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: Eta-debug-${{ github.sha }}
+          path: app/build/outputs/apk/debug/Eta-v*.apk
+          archive: false
+          if-no-files-found: warn
+          retention-days: 14

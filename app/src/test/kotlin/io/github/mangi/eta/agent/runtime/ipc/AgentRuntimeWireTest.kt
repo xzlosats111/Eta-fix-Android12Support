@@ -116,12 +116,22 @@ class AgentRuntimeWireTest {
                 ),
                 archiveId = "fold-2",
             ),
+            AgentEvent.ContextCompaction(
+                operationId = "failed-detail",
+                phase = AgentEvent.ContextCompaction.PHASE_FAILED,
+                tokensBefore = 120_000,
+                reasonCode = "CONTEXT_SUMMARY_TRUNCATED",
+                errorDetail = "模型生成摘要时输出被截断，原始上下文已保留。",
+            ),
         )) {
             val bundle = AgentRuntimeWire.eventToBundle(event)
             assertEquals(event.tokensBefore != null, bundle.containsKey("tokens_before"))
             assertEquals(event.tokensAfter != null, bundle.containsKey("tokens_after"))
             assertEquals(event, AgentRuntimeWire.eventFromBundle(bundle))
             assertEquals(event, AgentEventJsonCodec.decode(AgentEventJsonCodec.encode(event)))
+            if (event.errorDetail.isNotBlank()) {
+                assertFalse(event.toLogLine().contains(event.errorDetail))
+            }
         }
     }
 
@@ -235,8 +245,17 @@ class AgentRuntimeWireTest {
         val drained = AgentRuntimeWire.completedRunsFromBundle(AgentRuntimeWire.completedRunsToBundle(listOf(completed))).single()
         assertNull(drained.result.contextSnapshot)
         assertEquals("compact-1", drained.result.contextSnapshotRef)
-        val event = AgentEvent.ContextCompaction("operation", "completed", 9000, 2000)
+        val event = AgentEvent.ContextCompaction(
+            operationId = "operation",
+            phase = "completed",
+            tokensBefore = 9000,
+            tokensAfter = 2000,
+            archiveId = "fold-1",
+            summaryText = "### 已完成\n- 压缩摘要正文",
+            coveredUserTurns = 5,
+        )
         assertEquals(event, AgentEventJsonCodec.decode(AgentEventJsonCodec.encode(event)))
+        assertFalse(event.toLogLine().contains("压缩摘要正文"))
         val legacy = AgentRuntimeWire.toBundle(result).apply {
             remove("complete_result_json")
             remove("context_snapshot")
@@ -271,9 +290,12 @@ class AgentRuntimeWireTest {
 
     @Test
     fun retryEventSurvivesIpcAndArchiveJson() {
-        val event = AgentEvent.ModelRetryScheduled(7, 2, 3, 4_000, "MODEL_TIMEOUT")
+        val event = AgentEvent.ModelRetryScheduled(
+            7, 2, 3, 4_000, "MODEL_TIMEOUT", "server response: upstream temporarily unavailable",
+        )
         assertEquals(event, AgentRuntimeWire.eventFromBundle(AgentRuntimeWire.eventToBundle(event)))
         assertEquals(event, AgentEventJsonCodec.decode(AgentEventJsonCodec.encode(event)))
+        assertTrue(event.displayMessage.contains("（server response: upstream temporarily unavailable）"))
     }
 
     @Test
@@ -563,6 +585,8 @@ class AgentRuntimeWireTest {
                 model = "qwen3-max",
                 contextWindow = 262_144,
                 systemPrompt = "你是手机 Agent",
+                toolsEnabled = false,
+                hostedWebSearchEnabled = true,
                 terminalTools = true,
                 browserTools = true,
                 deviceDirectTools = true,
@@ -614,6 +638,52 @@ class AgentRuntimeWireTest {
     }
 
     @Test
+    fun modelCapabilitiesAndReasoningReplayMetadataSurviveIpcAndDefaultForLegacyBundles() {
+        val request = AgentRuntimeWire.RunRequest(
+            runId = "run-model-caps",
+            prompt = "验证新字段往返",
+            config = AgentModelClient.ModelConfig(
+                providerType = ProviderTypes.GEMINI,
+                geminiEndpointMode = io.github.mangi.eta.data.model.GeminiEndpointMode.GENERATE_CONTENT,
+                baseUrl = "https://generativelanguage.googleapis.com",
+                apiKey = "test-key",
+                model = "gemini-4-argon",
+                maxOutputTokens = 65_536,
+                supportsImageInput = false,
+                supportsTemperature = false,
+                reasoningReplayField = "reasoning_details",
+                reasoningEffort = ReasoningEffort.OFF,
+                systemPrompt = "",
+            ),
+            images = emptyList(),
+        )
+
+        val bundle = AgentRuntimeWire.toLegacyBundle(request)
+        val roundTripped = AgentRuntimeWire.runRequestFromBundle(bundle)
+        assertEquals(request, roundTripped)
+        assertEquals(65_536, roundTripped.config.maxOutputTokens)
+        assertFalse(roundTripped.config.supportsImageInput)
+        assertEquals(false, roundTripped.config.supportsTemperature)
+        assertEquals("reasoning_details", roundTripped.config.reasoningReplayField)
+        assertEquals(
+            io.github.mangi.eta.data.model.GeminiEndpointMode.GENERATE_CONTENT,
+            roundTripped.config.geminiEndpointMode,
+        )
+
+        val legacyBundle = AgentRuntimeWire.toLegacyBundle(request).apply {
+            remove("max_output_tokens")
+            remove("supports_image_input")
+            remove("supports_temperature")
+            remove("reasoning_replay_field")
+        }
+        val legacyConfig = AgentRuntimeWire.runRequestFromBundle(legacyBundle).config
+        assertNull(legacyConfig.maxOutputTokens)
+        assertTrue(legacyConfig.supportsImageInput)
+        assertNull(legacyConfig.supportsTemperature)
+        assertNull(legacyConfig.reasoningReplayField)
+    }
+
+    @Test
     fun legacyRunRequestBundleDefaultsBrowserToolsToEnabled() {
         val request = AgentRuntimeWire.RunRequest(
             runId = "run-legacy",
@@ -629,6 +699,7 @@ class AgentRuntimeWireTest {
         )
         val legacyBundle = AgentRuntimeWire.toLegacyBundle(request).apply {
             remove("browser_tools")
+            remove("tools_enabled")
             remove("context_window")
             remove("reasoning_effort")
             putBoolean("thinking_enabled", true)
@@ -637,6 +708,7 @@ class AgentRuntimeWireTest {
         val roundTripped = AgentRuntimeWire.runRequestFromBundle(legacyBundle)
 
         assertEquals(true, roundTripped.config.browserTools)
+        assertEquals(true, roundTripped.config.toolsEnabled)
         assertNull(roundTripped.config.contextWindow)
         assertEquals(ReasoningEffort.DEFAULT, roundTripped.config.reasoningEffort)
     }

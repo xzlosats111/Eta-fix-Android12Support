@@ -2,6 +2,7 @@ package io.github.mangi.eta.agent.runtime
 
 import android.content.SharedPreferences
 import io.github.mangi.eta.agent.model.provider.AgentModelClient
+import io.github.mangi.eta.agent.model.provider.CustomBodyFilter
 import io.github.mangi.eta.config.Prefs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -13,6 +14,8 @@ internal object AgentRuntimePolicy {
     data class Permissions(
         val terminalTools: Boolean,
         val browserTools: Boolean,
+        /** 一般/本地与扩展工具总开关；网页能力由 browserTools 独立授权。 */
+        val toolsEnabled: Boolean = true,
         val deviceDirectTools: Boolean = false,
         val deviceSensitiveReadTools: Boolean = false,
         val deviceSensitiveActionTools: Boolean = false,
@@ -23,6 +26,7 @@ internal object AgentRuntimePolicy {
 
     fun permissions(preferences: SharedPreferences?): Permissions =
         Permissions(
+            toolsEnabled = preferences.allowed(Prefs.Keys.AGENT_TOOLS_ENABLED),
             terminalTools = preferences.allowed(Prefs.Keys.AGENT_TERMINAL_TOOLS),
             browserTools = preferences.allowed(Prefs.Keys.AGENT_BROWSER_TOOLS),
             deviceDirectTools = preferences.allowed(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
@@ -41,18 +45,22 @@ internal object AgentRuntimePolicy {
     ): AgentModelClient.ModelConfig {
         val effectiveEffort = config.effectiveReasoningEffort
         val thinkingEnabled = effectiveEffort.enablesReasoning
+        val toolsAllowed = config.toolsEnabled && permissions.toolsEnabled
         val constrained = config.copy(
-            terminalTools = config.terminalTools && permissions.terminalTools,
+            toolsEnabled = toolsAllowed,
+            terminalTools = config.terminalTools && toolsAllowed && permissions.terminalTools,
             browserTools = config.browserTools && permissions.browserTools,
-            deviceDirectTools = config.deviceDirectTools && permissions.deviceDirectTools,
+            hostedWebSearchEnabled =
+                config.hostedWebSearchEnabled && config.browserTools && permissions.browserTools,
+            deviceDirectTools = config.deviceDirectTools && toolsAllowed && permissions.deviceDirectTools,
             deviceSensitiveReadTools =
-                config.deviceSensitiveReadTools && permissions.deviceSensitiveReadTools,
+                config.deviceSensitiveReadTools && toolsAllowed && permissions.deviceSensitiveReadTools,
             deviceSensitiveActionTools =
-                config.deviceSensitiveActionTools && permissions.deviceSensitiveActionTools,
+                config.deviceSensitiveActionTools && toolsAllowed && permissions.deviceSensitiveActionTools,
             thinkingEnabled = thinkingEnabled,
             reasoningEffort = effectiveEffort,
             autoCompactionEnabled = config.autoCompactionEnabled && permissions.autoCompaction,
-            subagentTools = config.subagentTools && permissions.subagentTools,
+            subagentTools = config.subagentTools && toolsAllowed && permissions.subagentTools,
         )
         if (thinkingEnabled) return constrained
         return constrained.copy(
@@ -106,18 +114,5 @@ internal object AgentRuntimePolicy {
             else -> this
         }
 
-    private fun String.isThinkingKey(): Boolean =
-        lowercase().replace('-', '_') in THINKING_OVERRIDE_KEYS
-
-    private val THINKING_OVERRIDE_KEYS = setOf(
-        "thinking",
-        "thinking_budget",
-        "thinking_level",
-        "thinking_summaries",
-        "reasoning",
-        "reasoning_effort",
-        "reasoning_budget",
-        "reasoning_max_tokens",
-        "enable_thinking",
-    )
+    private fun String.isThinkingKey(): Boolean = CustomBodyFilter.isThinkingKey(this)
 }

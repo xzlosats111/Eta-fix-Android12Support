@@ -21,6 +21,7 @@ class AgentRuntimePolicyTest {
             AgentRuntimePolicy.Permissions(
                 terminalTools = false,
                 browserTools = false,
+                toolsEnabled = false,
                 autoCompaction = false,
                 subagentTools = false,
                 virtualDisplay = false,
@@ -55,6 +56,7 @@ class AgentRuntimePolicyTest {
             AgentRuntimePolicy.Permissions(
                 terminalTools = false,
                 browserTools = false,
+                toolsEnabled = false,
                 autoCompaction = false,
                 subagentTools = false,
                 virtualDisplay = false,
@@ -108,10 +110,63 @@ class AgentRuntimePolicyTest {
     }
 
     @Test
-    fun explicitReasoningInRequestIsNotSuppressedWhenDefaultThinkingPreferenceIsOff() {
-        val preferences = booleanPreferences { key, default ->
-            if (key == Prefs.Keys.AGENT_THINKING_ENABLED) false else default
-        }
+    fun disablingGeneralToolsLeavesIndependentInternetCapabilityAvailable() {
+        val requested = modelConfig(terminalTools = true, browserTools = true, thinking = false).copy(
+            toolsEnabled = true,
+            hostedWebSearchEnabled = true,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+        val permissions = AgentRuntimePolicy.Permissions(
+            terminalTools = true,
+            browserTools = true,
+            toolsEnabled = false,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+
+        val constrained = AgentRuntimePolicy.constrain(requested, permissions)
+
+        assertFalse(constrained.toolsEnabled)
+        assertFalse(constrained.terminalTools)
+        assertTrue(constrained.browserTools)
+        assertTrue(constrained.hostedWebSearchEnabled)
+        assertFalse(constrained.deviceDirectTools)
+        assertFalse(constrained.deviceSensitiveReadTools)
+        assertFalse(constrained.deviceSensitiveActionTools)
+        assertFalse(constrained.subagentTools)
+    }
+
+    @Test
+    fun disablingInternetDoesNotDisableUnrelatedGeneralTools() {
+        val requested = modelConfig(terminalTools = true, browserTools = false, thinking = false).copy(
+            hostedWebSearchEnabled = true,
+        )
+        val permissions = AgentRuntimePolicy.Permissions(
+            terminalTools = true,
+            browserTools = false,
+            toolsEnabled = true,
+            deviceDirectTools = true,
+            deviceSensitiveReadTools = true,
+            deviceSensitiveActionTools = true,
+            subagentTools = true,
+        )
+
+        val constrained = AgentRuntimePolicy.constrain(requested, permissions)
+
+        assertTrue(constrained.toolsEnabled)
+        assertTrue(constrained.terminalTools)
+        assertFalse(constrained.browserTools)
+        assertFalse(constrained.hostedWebSearchEnabled)
+    }
+
+    @Test
+    fun explicitReasoningInRequestIsNotSuppressedByRuntimePermissions() {
+        val preferences = booleanPreferences { _, default -> default }
         val permissions = AgentRuntimePolicy.permissions(preferences)
         val constrained = AgentRuntimePolicy.constrain(
             config = modelConfig(

@@ -1,12 +1,14 @@
 package io.github.mangi.eta.agent.virtualdisplay
 
 import android.os.Binder
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.view.Display
 import android.view.Surface
+import androidx.core.os.BundleCompat
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionProtocol
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -218,6 +220,7 @@ internal object VirtualDisplayCommandMain {
     private fun exemptHiddenApis() {
         runCatching {
             HiddenApiBypass.addHiddenApiExemptions(
+                "Landroid/os/",
                 "Landroid/view/",
                 "Landroid/hardware/display/",
                 "Landroid/app/",
@@ -328,7 +331,7 @@ internal object VirtualDisplayCommandMain {
                 extras,
             ) as? Bundle ?: return null
             reply.classLoader = Surface::class.java.classLoader
-            reply.getParcelable(AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
+            BundleCompat.getParcelable(reply, AccessibilityProtectionProtocol.EXTRA_SURFACE, Surface::class.java)
         } finally {
             runCatching {
                 iActivityManager.getMethod(
@@ -379,67 +382,23 @@ internal object VirtualDisplayCommandMain {
             args[1] = null // MediaProjection
             args[2] = config
             createMethod.invoke(dmg, *args) as? android.hardware.display.VirtualDisplay
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val dm = systemContext.getSystemService(android.hardware.display.DisplayManager::class.java)
             dm?.createVirtualDisplay(config)
+        } else {
+            null
         }
     }.getOrNull()
 
     private fun moveTaskToMainDisplay(request: JSONObject): JSONObject {
         val displayId = request.optInt("display_id", Display.INVALID_DISPLAY)
         val targetPackage = request.optString("package_name").trim()
-        val atmClass = Class.forName("android.app.ActivityTaskManager")
-        val service = atmClass.getMethod("getService").invoke(null)
-            ?: return JSONObject().put("ok", false).put("code", "ATM_UNAVAILABLE")
-        val serviceClass = service.javaClass
-
-        val getTasks = serviceClass.methods.firstOrNull {
-            it.name == "getTasks" && it.parameterCount >= 1
-        }
-        val rawTasks = runCatching {
-            when (getTasks?.parameterCount) {
-                1 -> getTasks.invoke(service, 50)
-                3 -> getTasks.invoke(service, 50, false, false)
-                4 -> getTasks.invoke(service, 50, false, false, Display.INVALID_DISPLAY)
-                else -> null
-            } as? List<*>
-        }.getOrNull().orEmpty()
-
-        var matchedTaskId = -1
-        for (item in rawTasks) {
-            val taskInfo = item as? android.app.TaskInfo ?: continue
-            val taskDisplayId = runCatching {
-                android.app.TaskInfo::class.java.getField("displayId").getInt(taskInfo)
-            }.getOrDefault(Display.INVALID_DISPLAY)
-            val topPkg = taskInfo.topActivity?.packageName
-                ?: taskInfo.baseActivity?.packageName
-                ?: taskInfo.baseIntent.component?.packageName
-                ?: taskInfo.baseIntent.`package`
-            val displayMatches = displayId > 0 && taskDisplayId == displayId
-            val pkgMatches = targetPackage.isNotEmpty() && topPkg == targetPackage
-            if (displayMatches || pkgMatches) {
-                matchedTaskId = taskInfo.taskId
-                if (displayMatches && pkgMatches) break
-            }
-        }
-
-        if (matchedTaskId <= 0) {
-            return JSONObject().put("ok", false).put("code", "TASK_NOT_FOUND")
-        }
-
-        val moveMethod = serviceClass.methods.firstOrNull {
-            it.name == "moveRootTaskToDisplay" && it.parameterCount == 2
-        } ?: return JSONObject().put("ok", false).put("code", "MOVE_METHOD_NOT_FOUND")
-
-        moveMethod.invoke(service, matchedTaskId, Display.DEFAULT_DISPLAY)
-        runCatching {
-            serviceClass.methods.firstOrNull {
-                it.name == "setFocusedRootTask" && it.parameterCount == 1
-            }?.invoke(service, matchedTaskId)
-        }
-        return JSONObject()
-            .put("ok", true)
-            .put("task_id", matchedTaskId)
-            .put("target_display_id", Display.DEFAULT_DISPLAY)
+        switchToSystemUidIfPossible()
+        return VirtualDisplayTaskMover.moveVirtualTaskToMainDisplay(
+            atmService = VirtualDisplayTaskMover.resolveActivityTaskManager(),
+            virtualDisplayId = displayId,
+            expectedPackage = targetPackage,
+            focusAfterMove = true,
+        ).toJson()
     }
 }

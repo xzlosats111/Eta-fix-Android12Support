@@ -182,6 +182,47 @@ class ProviderReasoningTest {
     }
 
     @Test
+    fun anthropicDeepSeekAndMoonshotUseEnabledThinkingAndRespectMaxOutputFloorAndCeiling() {
+        for (source in listOf(ProviderSourceTypes.DEEPSEEK, ProviderSourceTypes.MOONSHOT)) {
+            val request = JSONObject().put("max_tokens", 4096)
+            ProviderReasoning.applyAnthropicRequest(
+                request,
+                config(source = source, effort = ReasoningEffort.MEDIUM),
+            )
+            assertEquals("enabled", request.getJSONObject("thinking").getString("type"))
+            assertFalse(request.getJSONObject("thinking").has("display"))
+            assertEquals("medium", request.getJSONObject("output_config").getString("effort"))
+            assertEquals(16_384, request.getInt("max_tokens"))
+        }
+
+        val cappedRequest = JSONObject().put("max_tokens", 32_768)
+        ProviderReasoning.applyAnthropicRequest(
+            cappedRequest,
+            config(source = ProviderSourceTypes.MINIMAX, effort = ReasoningEffort.MAX)
+                .copy(maxOutputTokens = 32_768),
+        )
+        assertEquals("adaptive", cappedRequest.getJSONObject("thinking").getString("type"))
+        assertFalse(cappedRequest.getJSONObject("thinking").has("display"))
+        assertEquals(32_768, cappedRequest.getInt("max_tokens"))
+
+        val officialAnthropic = JSONObject().put("max_tokens", 4_096)
+        ProviderReasoning.applyAnthropicRequest(
+            officialAnthropic,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.MEDIUM),
+        )
+        assertEquals("adaptive", officialAnthropic.getJSONObject("thinking").getString("type"))
+        assertEquals("summarized", officialAnthropic.getJSONObject("thinking").getString("display"))
+
+        val deepSeekMaxRequest = JSONObject().put("max_tokens", 4_096)
+        ProviderReasoning.applyAnthropicRequest(
+            deepSeekMaxRequest,
+            config(source = ProviderSourceTypes.DEEPSEEK, effort = ReasoningEffort.MAX),
+        )
+        assertEquals("enabled", deepSeekMaxRequest.getJSONObject("thinking").getString("type"))
+        assertEquals(64_000, deepSeekMaxRequest.getInt("max_tokens"))
+    }
+
+    @Test
     fun anthropicOffUsesDisabledThinkingAndRemovesOnlyEffortOverride() {
         val request = JSONObject()
             .put("thinking", JSONObject().put("type", "adaptive"))
@@ -205,6 +246,55 @@ class ProviderReasoningTest {
                 config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.MINIMAL),
             )
         }
+    }
+
+    @Test
+    fun anthropicDefaultSendsExplicitModelDefaultEffortForRelayVisibility() {
+        // 与 Claude Code 一致：默认档也显式携带 effort，网关日志（output_config.effort）
+        // 才能读到确定档位；官方文档确认显式默认档等价于省略、不破坏缓存。
+        val request = JSONObject()
+        ProviderReasoning.applyAnthropicRequest(
+            request,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT).copy(
+                reasoningCapabilities = ModelReasoningCapabilities(
+                    supportedEfforts = listOf(
+                        ReasoningEffort.LOW, ReasoningEffort.MEDIUM, ReasoningEffort.HIGH,
+                        ReasoningEffort.XHIGH, ReasoningEffort.MAX,
+                    ),
+                    defaultEffort = ReasoningEffort.HIGH,
+                    mandatory = true,
+                ),
+            ),
+        )
+        assertFalse(request.has("thinking"))
+        assertEquals("high", request.getJSONObject("output_config").getString("effort"))
+    }
+
+    @Test
+    fun anthropicDefaultKeepsCustomEffortAndLeavesUnknownModelsBare() {
+        // 自定义请求体已带 effort 时不覆盖；未知默认档位的模型保持省略，避免旧模型报 400。
+        val customized = JSONObject().put(
+            "output_config",
+            JSONObject().put("effort", "medium"),
+        )
+        ProviderReasoning.applyAnthropicRequest(
+            customized,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT).copy(
+                reasoningCapabilities = ModelReasoningCapabilities(
+                    supportedEfforts = listOf(ReasoningEffort.HIGH),
+                    defaultEffort = ReasoningEffort.HIGH,
+                ),
+            ),
+        )
+        assertEquals("medium", customized.getJSONObject("output_config").getString("effort"))
+
+        val bare = JSONObject()
+        ProviderReasoning.applyAnthropicRequest(
+            bare,
+            config(source = ProviderSourceTypes.ANTHROPIC, effort = ReasoningEffort.DEFAULT),
+        )
+        assertFalse(bare.has("output_config"))
+        assertFalse(bare.has("thinking"))
     }
 
     @Test
@@ -400,6 +490,67 @@ class ProviderReasoningTest {
 
             assertEquals(setOf("metadata"), request.keys().asSequence().toSet())
         }
+    }
+
+    @Test
+    fun domesticResponsesProvidersLeaveDefaultCleanAndMapExplicitEfforts() {
+        listOf(
+            ProviderSourceTypes.VOLCENGINE,
+            ProviderSourceTypes.ZHIPU,
+            ProviderSourceTypes.HUNYUAN,
+        ).forEach { source ->
+            val defaultReq = JSONObject()
+            ProviderReasoning.applyResponsesRequest(defaultReq, config(source = source, effort = ReasoningEffort.DEFAULT))
+            assertEquals(0, defaultReq.length())
+
+            val offReq = JSONObject()
+            ProviderReasoning.applyResponsesRequest(offReq, config(source = source, effort = ReasoningEffort.OFF))
+            assertEquals("disabled", offReq.getJSONObject("thinking").getString("type"))
+            assertFalse(offReq.has("reasoning"))
+        }
+
+        val arkMedium = JSONObject()
+        ProviderReasoning.applyResponsesRequest(
+            arkMedium,
+            config(source = ProviderSourceTypes.VOLCENGINE, model = "doubao-seed-evolving", effort = ReasoningEffort.MEDIUM),
+        )
+        assertEquals("enabled", arkMedium.getJSONObject("thinking").getString("type"))
+        assertEquals("medium", arkMedium.getJSONObject("reasoning").getString("effort"))
+
+        val zhipuHigh = JSONObject()
+        ProviderReasoning.applyResponsesRequest(
+            zhipuHigh,
+            config(source = ProviderSourceTypes.ZHIPU, model = "glm-5.4", effort = ReasoningEffort.HIGH),
+        )
+        assertEquals("high", zhipuHigh.getJSONObject("reasoning").getString("effort"))
+        assertFalse(zhipuHigh.getJSONObject("reasoning").has("summary"))
+    }
+
+    @Test
+    fun domesticChatReasoningMatchesProviderConventions() {
+        val arkLow = JSONObject()
+        ProviderReasoning.applyOpenAiCompatibleRequest(
+            arkLow,
+            config(source = ProviderSourceTypes.VOLCENGINE, model = "doubao-seed-evolving", effort = ReasoningEffort.LOW),
+        )
+        assertEquals("enabled", arkLow.getJSONObject("thinking").getString("type"))
+        assertEquals("low", arkLow.getString("reasoning_effort"))
+
+        val zhipuMax = JSONObject()
+        ProviderReasoning.applyOpenAiCompatibleRequest(
+            zhipuMax,
+            config(source = ProviderSourceTypes.ZHIPU, model = "glm-5.4", effort = ReasoningEffort.MAX),
+        )
+        assertEquals("enabled", zhipuMax.getJSONObject("thinking").getString("type"))
+        assertFalse(zhipuMax.getJSONObject("thinking").getBoolean("clear_thinking"))
+        assertEquals("max", zhipuMax.getString("reasoning_effort"))
+
+        val hunyuanOff = JSONObject()
+        ProviderReasoning.applyOpenAiCompatibleRequest(
+            hunyuanOff,
+            config(source = ProviderSourceTypes.HUNYUAN, model = "hy4-flash", effort = ReasoningEffort.OFF),
+        )
+        assertEquals("disabled", hunyuanOff.getJSONObject("thinking").getString("type"))
     }
 
     private fun config(

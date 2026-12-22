@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -47,12 +48,17 @@ internal fun EtaAssistantWave(
     val currentLevel by rememberUpdatedState(level)
     val effect by produceState<EtaWaveEffect?>(null) {
         value = withContext(Dispatchers.IO) {
-            try {
-                EtaWaveEffect(context)
-            } catch (error: Exception) {
-                if (error is CancellationException) throw error
-                AndroidAgentLogger.warn("Eta assistant wave unavailable: type=${error.javaClass.simpleName}")
+            // RuntimeShader / AGSL were added in Android 13; skip the optional animation on Android 12.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 null
+            } else {
+                try {
+                    EtaWaveEffect(context)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    AndroidAgentLogger.warn("Eta assistant wave unavailable: type=${error.javaClass.simpleName}")
+                    null
+                }
             }
         }
     }

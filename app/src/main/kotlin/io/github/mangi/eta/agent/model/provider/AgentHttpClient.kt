@@ -14,7 +14,7 @@ internal object AgentHttpClient {
     private const val READ_TIMEOUT_MS = 60_000L
     private const val WRITE_TIMEOUT_MS = 30_000L
 
-    const val MODEL_READ_TIMEOUT_MS = 300_000L
+    const val MODEL_READ_TIMEOUT_MS = 600_000L
 
     val modelClient: OkHttpClient by lazy {
         client.newBuilder()

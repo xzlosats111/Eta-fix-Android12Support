@@ -118,6 +118,54 @@ class ReasoningCapabilityResolverTest {
     }
 
     @Test
+    fun currentClaudeFamiliesExposeDocumentedEffortLevels() {
+        // 官方 effort 支持表：Fable/Mythos/Opus 5.5/Sonnet 5.5 自适应思考常开（无 Off），
+        // 其余当前系模型可关闭；Opus 5.5 与 Haiku 5.5 的 API 默认档是 medium。
+        val mandatory = listOf(
+            ReasoningEffort.DEFAULT,
+            ReasoningEffort.LOW,
+            ReasoningEffort.MEDIUM,
+            ReasoningEffort.HIGH,
+            ReasoningEffort.XHIGH,
+            ReasoningEffort.MAX,
+        )
+        val disableable = listOf(ReasoningEffort.OFF) + mandatory
+        assertEquals(mandatory, resolve(ProviderSourceTypes.ANTHROPIC, "claude-sonnet-5-5").selectableEfforts)
+        assertEquals(ReasoningEffort.HIGH, resolve(ProviderSourceTypes.ANTHROPIC, "claude-sonnet-5-5").defaultEffort)
+        assertEquals(mandatory, resolve(ProviderSourceTypes.ANTHROPIC, "claude-fable-5-2").selectableEfforts)
+        assertEquals(disableable, resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-5").selectableEfforts)
+        assertEquals(disableable, resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-4-7").selectableEfforts)
+        assertEquals(disableable, resolve(ProviderSourceTypes.ANTHROPIC, "claude-haiku-5-5").selectableEfforts)
+        assertEquals(
+            ReasoningEffort.MEDIUM,
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-haiku-5-5").defaultEffort,
+        )
+        // 4.6 系不支持 xhigh。
+        assertEquals(
+            listOf(
+                ReasoningEffort.OFF,
+                ReasoningEffort.DEFAULT,
+                ReasoningEffort.LOW,
+                ReasoningEffort.MEDIUM,
+                ReasoningEffort.HIGH,
+                ReasoningEffort.MAX,
+            ),
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-sonnet-4-6").selectableEfforts,
+        )
+        // 日期后缀别名按同族模型解析。
+        assertEquals(
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-5-5").selectableEfforts,
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-5-5-20261101").selectableEfforts,
+        )
+        // 4.5 及更早模型不走 effort 档位（budget_tokens 时代）：落入 reasoning=true 的
+        // 兜底档案，只有 Default 可选、请求保持裸身，不注入 effort/adaptive。
+        assertEquals(
+            listOf(ReasoningEffort.DEFAULT),
+            resolve(ProviderSourceTypes.ANTHROPIC, "claude-opus-4-5").selectableEfforts,
+        )
+    }
+
+    @Test
     fun bailianCatalogExposesCanonicalNewModelEfforts() {
         assertEquals(
             listOf(

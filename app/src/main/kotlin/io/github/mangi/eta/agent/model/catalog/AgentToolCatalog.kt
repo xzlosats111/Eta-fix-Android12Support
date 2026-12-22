@@ -1,11 +1,31 @@
 package io.github.mangi.eta.agent.model.catalog
 
+import io.github.mangi.eta.agent.tool.AgentConsolidatedTools
 import io.github.mangi.eta.agent.tool.AgentToolCapabilities
 import io.github.mangi.eta.config.Prefs
 import org.json.JSONArray
 
 /** 声明模型可见的工具及其 JSON Schema；不包含任何执行逻辑。 */
 internal object AgentToolCatalog {
+    fun buildInternetOnly(
+        browserTools: Boolean,
+        hostedWebSearch: Boolean,
+        disabledTools: Set<String> = emptySet(),
+    ): JSONArray {
+        if (!browserTools) return JSONArray()
+        val candidates = JSONArray().also { tools ->
+            AgentWebToolCatalog.appendTo(tools, includeSearch = !hostedWebSearch)
+            AgentBrowserToolCatalog.appendTo(tools)
+        }
+        return JSONArray().also { tools ->
+            for (index in 0 until candidates.length()) {
+                val tool = candidates.optJSONObject(index) ?: continue
+                val name = tool.optJSONObject("function")?.optString("name").orEmpty()
+                if (Prefs.isToolEnabledInSet(name, disabledTools)) tools.put(tool)
+            }
+        }
+    }
+
     fun build(
         terminalTools: Boolean,
         browserTools: Boolean,
@@ -53,7 +73,12 @@ internal object AgentToolCatalog {
                     for (index in 0 until projected.length()) {
                         val tool = projected.getJSONObject(index)
                         val name = tool.getJSONObject("function").getString("name")
-                        if (Prefs.isToolEnabledInSet(name, disabledTools)) {
+                        if (!Prefs.isToolEnabledInSet(name, disabledTools)) continue
+                        if (AgentConsolidatedTools.find(name) != null) {
+                            AgentConsolidatedTools.filterTool(tool) { member ->
+                                Prefs.isToolEnabledInSet(member.legacyName, disabledTools)
+                            }?.let(filtered::put)
+                        } else {
                             filtered.put(tool)
                         }
                     }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,6 +48,7 @@ import io.github.mangi.eta.ui.state.rememberDeviceCapabilities
 import io.github.mangi.eta.ui.components.PageBottomSpacer
 import io.github.mangi.eta.ui.components.PageScaffold
 import io.github.mangi.eta.ui.components.PreferenceGroupItem
+import io.github.mangi.eta.ui.layout.MaxPageContentWidth
 import io.github.mangi.eta.ui.layout.horizontalCutoutPadding
 import io.github.mangi.eta.ui.model.AgentToolsAction
 import io.github.mangi.eta.ui.model.AgentToolsUiState
@@ -85,11 +87,15 @@ fun AgentToolsScreen(
     }
     val localPrefs = remember { Prefs.localAgentPreferences() }
     var disabledTools by remember { mutableStateOf(Prefs.disabledTools(localPrefs)) }
+    var toolsEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_TOOLS_ENABLED)) }
+    var internetEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS)) }
     DisposableEffect(localPrefs) {
         val target = localPrefs ?: return@DisposableEffect onDispose {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
-            if (key == Prefs.Keys.AGENT_DISABLED_TOOLS_JSON) {
-                disabledTools = Prefs.disabledTools(changed)
+            when (key) {
+                Prefs.Keys.AGENT_DISABLED_TOOLS_JSON -> disabledTools = Prefs.disabledTools(changed)
+                Prefs.Keys.AGENT_TOOLS_ENABLED -> toolsEnabled = Prefs.isEnabled(key)
+                Prefs.Keys.AGENT_BROWSER_TOOLS -> internetEnabled = Prefs.isEnabled(key)
             }
         }
         target.registerOnSharedPreferenceChangeListener(listener)
@@ -97,32 +103,12 @@ fun AgentToolsScreen(
     }
 
     val setToolEnabled: (String, Boolean) -> Unit = { toolId, enabled ->
-        val canonical = Prefs.canonicalToolSwitchId(toolId)
-        val next = disabledTools.toMutableSet().apply {
-            if (enabled) {
-                remove(toolId)
-                remove(canonical)
-            } else {
-                add(canonical)
-            }
-        }
-        disabledTools = next
+        disabledTools = Prefs.applyToolToggle(disabledTools, listOf(toolId), enabled)
         Prefs.setToolEnabled(toolId, enabled, EtaApp.serviceInstance)
     }
 
     val setGroupEnabled: (Collection<String>, Boolean) -> Unit = { toolIds, enabled ->
-        val next = disabledTools.toMutableSet().apply {
-            toolIds.forEach { id ->
-                val canonical = Prefs.canonicalToolSwitchId(id)
-                if (enabled) {
-                    remove(id)
-                    remove(canonical)
-                } else {
-                    add(canonical)
-                }
-            }
-        }
-        disabledTools = next
+        disabledTools = Prefs.applyToolToggle(disabledTools, toolIds, enabled)
         Prefs.setToolsEnabled(toolIds, enabled, EtaApp.serviceInstance)
     }
 
@@ -157,23 +143,29 @@ fun AgentToolsScreen(
         isContentScrolled = isContentScrolled,
         topBarBottomContent = { backdrop ->
             val fallbackBackdrop = rememberLayerBackdrop()
-            GlassSegmentedTabRow(
-                tabs = listOf(
-                    stringResource(R.string.capability_current_device),
-                    stringResource(R.string.capability_all),
-                ),
-                selectedIndex = pagerState.targetPage,
-                onSelect = { index ->
-                    showAll = index == 1
-                    coroutineScope.launch { pagerState.springAnimateToPage(index) }
-                },
-                backdrop = backdrop ?: fallbackBackdrop,
-                surfaceAlpha = if (backdrop != null && contentUnderTopBar) 1f else 0f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
-                    .padding(top = 6.dp, bottom = 12.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                GlassSegmentedTabRow(
+                    tabs = listOf(
+                        stringResource(R.string.capability_current_device),
+                        stringResource(R.string.capability_all),
+                    ),
+                    selectedIndex = pagerState.targetPage,
+                    onSelect = { index ->
+                        showAll = index == 1
+                        coroutineScope.launch { pagerState.springAnimateToPage(index) }
+                    },
+                    backdrop = backdrop ?: fallbackBackdrop,
+                    surfaceAlpha = if (backdrop != null && contentUnderTopBar) 1f else 0f,
+                    modifier = Modifier
+                        .widthIn(max = MaxPageContentWidth)
+                        .fillMaxWidth()
+                        .padding(horizontal = GlassTopAppBarDefaults.HorizontalPadding)
+                        .padding(top = 6.dp, bottom = 12.dp),
+                )
+            }
         },
     ) { innerPadding, activeScrollBehavior, sidePadding ->
         HorizontalPager(
@@ -223,6 +215,58 @@ fun AgentToolsScreen(
                     end = sidePadding,
                 ),
             ) {
+                item(key = "global-tools-toggle") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = !toolsEnabled
+                                    Prefs.setLocalAgentBoolean(
+                                        Prefs.Keys.AGENT_TOOLS_ENABLED,
+                                        next,
+                                        EtaApp.serviceInstance,
+                                    )
+                                    toolsEnabled = next
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "工具总开关",
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                )
+                                Text(
+                                    text = when {
+                                        toolsEnabled -> "已开启 · 受下方单项开关限制"
+                                        internetEnabled -> "已关闭 · 联网搜索仍保持开启"
+                                        else -> "已关闭 · 可在输入框独立开启联网搜索，当前仅纯对话"
+                                    },
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                )
+                            }
+                            GroupBatchTogglePill(
+                                allEnabled = toolsEnabled,
+                                onToggleAll = {
+                                    val next = !toolsEnabled
+                                    Prefs.setLocalAgentBoolean(
+                                        Prefs.Keys.AGENT_TOOLS_ENABLED,
+                                        next,
+                                        EtaApp.serviceInstance,
+                                    )
+                                    toolsEnabled = next
+                                },
+                            )
+                        }
+                    }
+                }
                 item(key = "category-filter") {
                     ToolCategoryFilterStrip(
                         groups = pageVisibleGroups,

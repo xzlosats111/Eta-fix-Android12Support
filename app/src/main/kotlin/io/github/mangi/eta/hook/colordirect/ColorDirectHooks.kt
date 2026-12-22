@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Parcelable
 import android.os.SystemClock
+import androidx.core.content.IntentCompat
 import io.github.mangi.eta.config.Prefs
 import io.github.libxposed.api.XposedModule
 import org.json.JSONObject
@@ -156,7 +157,8 @@ internal object ColorDirectHooks {
         if (startInfoClass != null && Parcelable::class.java.isAssignableFrom(startInfoClass)) {
             @Suppress("UNCHECKED_CAST")
             val typedStartInfoClass = startInfoClass as Class<Parcelable>
-            intent.getParcelableExtra(
+            IntentCompat.getParcelableExtra(
+                intent,
                 ModuleConfig.COLOR_DIRECT_EXTRA_START_INFO,
                 typedStartInfoClass
             )?.let { return it }

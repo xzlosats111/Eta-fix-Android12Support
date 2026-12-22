@@ -46,11 +46,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,6 +70,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -85,7 +83,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
+import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.data.model.ReasoningEffort
+import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.data.repository.SpeechSettingsRepository
 import io.github.mangi.eta.ui.markdown.EditorialLineHeightStyle
 import io.github.mangi.eta.ui.model.AgentContextUsageUi
@@ -107,7 +107,9 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchor
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Close
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.GlassMaterials
@@ -129,7 +131,7 @@ import androidx.compose.runtime.setValue
 
 private val SendButtonVisualSize = ChatInputActionIconSize
 private val SendIconSize = 16.dp
-private val StopIconSize = 10.dp
+private val StopIconSize = 13.dp
 
 /**
  * Agent 输入器始终保持同一空间结构，聚焦、输入和执行过程只改变状态，不搬动操作入口。
@@ -169,10 +171,30 @@ internal fun AgentChatInputBar(
     onRemoveFileReference: (String) -> Unit,
     onCancelMessageEdit: () -> Unit,
     glassBackdrop: Backdrop? = null,
+    placeholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val hapticFeedback = LocalHapticFeedback.current
+    val context = LocalContext.current
+    remember(context.applicationContext) {
+        Prefs.initLocal(context)
+        true
+    }
+    val localPrefs = remember { Prefs.localAgentPreferences() }
+    var toolsEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_TOOLS_ENABLED)) }
+    var internetEnabled by remember { mutableStateOf(Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS)) }
+    DisposableEffect(localPrefs) {
+        val target = localPrefs ?: return@DisposableEffect onDispose {}
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            when (key) {
+                Prefs.Keys.AGENT_TOOLS_ENABLED -> toolsEnabled = Prefs.isEnabled(key)
+                Prefs.Keys.AGENT_BROWSER_TOOLS -> internetEnabled = Prefs.isEnabled(key)
+            }
+        }
+        target.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { target.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     val focusRequester = remember { FocusRequester() }
     val textFieldState = rememberTextFieldState(initialText = input)
     val speechSettings by remember { SpeechSettingsRepository.settingsFlow() }.collectAsStateWithLifecycle(initialValue = null)
@@ -424,6 +446,7 @@ internal fun AgentChatInputBar(
                                     stringResource(R.string.chat_character_typing, character.characterName)
                                 character != null -> stringResource(R.string.chat_character_input_hint, character.characterName)
                                 isStreaming -> stringResource(R.string.chat_eta_working)
+                                !placeholderOverride.isNullOrBlank() -> placeholderOverride
                                 else -> stringResource(R.string.chat_input_hint)
                             },
                             style = inputTextStyle,
@@ -456,7 +479,7 @@ internal fun AgentChatInputBar(
                                 minHeight = ChatInputActionSize,
                             ) {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.Close,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                     contentDescription = stringResource(R.string.ui_cancel_edit_c698df),
                                     modifier = Modifier.size(ChatInputActionIconSize),
                                     tint = MiuixTheme.colorScheme.onSurface,
@@ -486,11 +509,31 @@ internal fun AgentChatInputBar(
                             }
                         }
 
+                        ModeToggleChip(
+                            label = "联网",
+                            enabled = internetEnabled,
+                            onClick = {
+                                val next = !internetEnabled
+                                Prefs.setLocalAgentBoolean(Prefs.Keys.AGENT_BROWSER_TOOLS, next, EtaApp.serviceInstance)
+                                internetEnabled = next
+                            },
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        ModeToggleChip(
+                            label = "工具",
+                            enabled = toolsEnabled,
+                            onClick = {
+                                val next = !toolsEnabled
+                                Prefs.setLocalAgentBoolean(Prefs.Keys.AGENT_TOOLS_ENABLED, next, EtaApp.serviceInstance)
+                                toolsEnabled = next
+                            },
+                        )
                         Spacer(modifier = Modifier.weight(1f))
 
                         if (showContextUsage && contextUsage.contextTokens != null) {
                             AgentContextUsageButton(
                                 usage = contextUsage,
+                                inputContainerTopPx = inputContainerTopPx,
                                 onCompact = onCompactContext,
                                 canCompact = canCompactContext && !isStreaming,
                             )
@@ -539,7 +582,7 @@ internal fun AgentChatInputBar(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Stop,
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                                         contentDescription = stringResource(R.string.chat_stop),
                                         modifier = Modifier.size(StopIconSize),
                                         tint = MiuixTheme.colorScheme.onSurface,
@@ -555,7 +598,7 @@ internal fun AgentChatInputBar(
                             targetValue = when {
                                 showPrimaryStop -> MiuixTheme.colorScheme.onSurface
                                 canSend -> MiuixTheme.colorScheme.primary
-                                else -> ink.copy(alpha = if (isDark) 0.08f else 0.06f)
+                                else -> ink.copy(alpha = if (isDark) 0.10f else 0.06f)
                             },
                             animationSpec = tween(durationMillis = 160),
                             label = "send_button_color",
@@ -603,21 +646,23 @@ internal fun AgentChatInputBar(
                                     label = "send_stop_icon",
                                 ) { stopIcon ->
                                     Icon(
-                                        imageVector = if (stopIcon) {
-                                            Icons.Rounded.Stop
-                                        } else {
-                                            Icons.Rounded.ArrowUpward
-                                        },
+                                        painter = rememberSymbolPainter(
+                                            if (stopIcon) {
+                                                MiuixIcons.Symbol.Close1
+                                            } else {
+                                                MiuixIcons.Symbol.Send
+                                            },
+                                        ),
                                         contentDescription = when {
                                             stopIcon -> stringResource(R.string.chat_stop)
                                             isEditingMessage && preserveFollowingMessages -> stringResource(R.string.chat_save_message)
                                             else -> stringResource(R.string.chat_send)
                                         },
-                                        modifier = Modifier.size(if (stopIcon) 12.dp else 17.dp),
+                                        modifier = Modifier.size(if (stopIcon) 15.dp else 17.dp),
                                         tint = when {
                                             stopIcon -> MiuixTheme.colorScheme.surface
                                             canSend -> MiuixTheme.colorScheme.onPrimary
-                                            else -> ink.copy(alpha = if (isDark) 0.28f else 0.24f)
+                                            else -> MiuixTheme.colorScheme.disabledOnSurface
                                         },
                                     )
                                 }
@@ -633,6 +678,38 @@ internal fun AgentChatInputBar(
 /**
  * 思考强度胶囊：仅含开关两态时单击直接切换，支持多档强度时展开菜单并在胶囊上直接标明英文档位。
  */
+@Composable
+private fun ModeToggleChip(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val background = if (enabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceContainer
+    val foreground = if (enabled) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .heightIn(min = 30.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(background)
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "$label：${if (enabled) "已开启" else "已关闭"}" }
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = foreground,
+            style = MiuixTheme.textStyles.footnote1.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+        )
+    }
+}
+
 @Composable
 private fun ThinkingEffortChip(
     effort: ReasoningEffort,
@@ -908,7 +985,7 @@ private fun PendingImageStrip(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
                             contentDescription = stringResource(R.string.ui_remove_image_089db3),
                             modifier = Modifier.size(11.dp),
                             tint = Color.White,
