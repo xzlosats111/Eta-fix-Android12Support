@@ -1,5 +1,17 @@
 package io.github.mangi.eta.agent.accessibility
 
+import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * 读取 [AccessibilityNodeInfo.getUniqueId] 的安全封装。
+ *
+ * 该 API 是 API 33（Android 13）才加入的，minSdk 31 下直接调用会在 Android 12 上抛
+ * NoSuchMethodError；低版本节点没有稳定唯一 ID，回退为空串走 viewId/边界兜底匹配。
+ */
+internal fun AccessibilityNodeInfo.uniqueIdOrEmpty(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) uniqueId.orEmpty() else ""
+
 /** 可在 JVM 中验证的节点身份指纹；viewId 不是列表项唯一标识。 */
 internal data class AccessibilityNodeIdentity(
     val uniqueId: String,
